@@ -169,7 +169,7 @@ GEM
     crack (1.0.0)
       bigdecimal
       rexml
-    crass (1.0.8)
+    crass (1.0.9)
     cronex (0.15.0)
       tzinfo
       unicode (>= 0.4.4.5)
@@ -178,7 +178,7 @@ GEM
       base64
       ssrf_filter (~> 1.5)
     csv (3.3.5)
-    date (3.6.0)
+    date (3.7.0)
     debug (1.11.0)
       irb (~> 1.10)
       reline (>= 0.3.8)
@@ -211,10 +211,10 @@ GEM
     dotenv-rails (3.1.8)
       dotenv (= 3.1.8)
       railties (>= 6.1)
-    drb (2.2.3)
+    drb (2.3.0)
     email_validator (2.2.4)
       activemodel
-    erb (6.0.7)
+    erb (6.1.0)
     erb_lint (0.9.0)
       activesupport
       better_html (>= 2.0.1)
@@ -362,7 +362,7 @@ GEM
     inline_svg (1.10.0)
       activesupport (>= 3.0)
       nokogiri (>= 1.6)
-    io-console (0.9.5)
+    io-console (0.9.6)
     irb (1.19.0)
       pp (>= 0.6.0)
       prism (>= 1.3.0)
@@ -397,16 +397,17 @@ GEM
       rb-fsevent (~> 0.10, >= 0.10.3)
       rb-inotify (~> 0.9, >= 0.9.10)
     logger (1.7.0)
-    logtail (0.1.17)
+    logtail (0.1.24)
+      logger (~> 1.0)
       msgpack (~> 1.0)
-    logtail-rack (0.2.6)
-      logtail (~> 0.1)
+    logtail-rack (0.2.10)
+      logtail (~> 0.1, >= 0.1.15)
       rack (>= 1.2, < 4.0)
-    logtail-rails (0.2.10)
+    logtail-rails (0.3.1)
       actionpack (>= 5.0.0)
       activerecord (>= 5.0.0)
-      logtail (~> 0.1, >= 0.1.14)
-      logtail-rack (~> 0.1)
+      logtail (~> 0.1, >= 0.1.21)
+      logtail-rack (~> 0.2, >= 0.2.9)
       railties (>= 5.0.0)
     loofah (2.25.3)
       crass (~> 1.0.2)
@@ -592,9 +593,6 @@ GEM
       activesupport (>= 7.0.0)
       rack
       railties (>= 7.0.0)
-    psych (5.5.0)
-      date
-      stringio
     public_suffix (7.1.0)
     puma (7.2.3)
       nio4r (~> 2.0)
@@ -669,12 +667,15 @@ GEM
     rb-fsevent (0.11.2)
     rb-inotify (0.11.1)
       ffi (~> 1.0)
-    rbs (3.9.4)
+    rbs (4.3.0)
       logger
+      prism (>= 1.6.0)
+      tsort
     rchardet (1.10.0)
-    rdoc (7.2.0)
+    rdoc (8.1.0)
       erb
-      psych (>= 4.0.0)
+      prism (>= 1.6.0)
+      rbs (>= 4.0.0)
       tsort
     redcarpet (3.6.1)
     redis (5.4.0)
@@ -842,7 +843,6 @@ GEM
     standardwebhooks (1.1.0)
     stimulus-rails (1.3.4)
       railties (>= 6.0.0)
-    stringio (3.2.0)
     stripe (15.3.0)
     swd (2.0.3)
       activesupport (>= 3)
@@ -882,7 +882,7 @@ GEM
     unicode-display_width (3.1.4)
       unicode-emoji (~> 4.0, >= 4.0.4)
     unicode-emoji (4.0.4)
-    uri (1.1.2)
+    uri (1.1.3)
     useragent (0.16.11)
     validate_url (1.0.15)
       activemodel (>= 3.0.0)
