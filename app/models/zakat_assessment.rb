@@ -4,9 +4,9 @@
 # which accounts are in it and how much of each is theirs
 # (ZakatAccountChoice), their decisions about debts (ZakatDebtItem), dated
 # confirmations, the Hawl dates and any sourced exchange rate they
-# entered. Balances, rates, the Nisab, debts from Sure and every result are
-# derived on read by ZakatAssessment::Evaluation, so nothing here goes stale
-# when the ledger changes.
+# entered. Balances, rates, the Nisab, debts from Sure and amounts are derived
+# on read. Previously listed Hawl boundaries keep years identifiable while
+# their calculation cannot be verified.
 #
 # Every figure is reported in JOD.
 class ZakatAssessment < ApplicationRecord
@@ -191,11 +191,36 @@ class ZakatAssessment < ApplicationRecord
   def move_year!(from, to)
     return if from.nil? || to.nil? || from == to
 
-    transaction do
+    with_lock do
       payments.where(hawl_end_on: from).update_all(hawl_end_on: to, updated_at: Time.current)
       unless past_year_estimates.exists?(hawl_end_on: to)
         past_year_estimates.where(hawl_end_on: from).update_all(hawl_end_on: to, updated_at: Time.current)
       end
+      dates = known_hawl_year_dates.dup
+      if (start = dates.delete(from.iso8601))
+        dates[to.iso8601] = start
+        update_columns(known_hawl_year_dates: dates)
+      end
+    end
+  end
+
+  def past_years_for_review(evaluation, payment_dates:)
+    years = evaluation.past_years
+    remembered = remember_hawl_year_dates(evaluation, years)
+    pending_dates = payment_dates.index_with(nil).merge(remembered)
+    pending_dates.select! do |end_on, _|
+      end_on.between?(evaluation.as_of - ZakatAssessment::Evaluation::MAX_LOOKBACK_DAYS, evaluation.as_of) &&
+        evaluation.unverified_history_through?(end_on) && years.none? { |year| year.end_on == end_on }
+    end
+
+    # A gap at the opening can suggest a later start. Keep the known year
+    # in its place until there is enough evidence to replace it.
+    years = years.reject do |year|
+      year.reasons.include?(:opening_unknown) &&
+        pending_dates.any? { |end_on, start| start && year.start < end_on && start < year.end_on }
+    end
+    years + pending_dates.map do |end_on, start|
+      ZakatAssessment::Evaluation::PastYear.unverified(end_on: end_on, start: start)
     end
   end
 
@@ -220,6 +245,25 @@ class ZakatAssessment < ApplicationRecord
   end
 
   private
+    def remember_hawl_year_dates(evaluation, years)
+      to = evaluation.as_of
+      from = to - ZakatAssessment::Evaluation::MAX_LOOKBACK_DAYS
+      # Store dates only. A current calculation supplies every amount.
+      verified = years.reject do |year|
+        year.reasons.include?(:records_incomplete) ||
+          (year.reasons.include?(:opening_unknown) && evaluation.unverified_history_through?(year.start))
+      end.to_h { |year| [ year.end_on.iso8601, year.start.iso8601 ] }
+
+      with_lock do
+        dates = known_hawl_year_dates.select do |key, _|
+          end_on = Date.iso8601(key)
+          end_on >= from && (end_on > to || evaluation.unverified_history_through?(end_on))
+        end.merge(verified)
+        update_columns(known_hawl_year_dates: dates) if dates != known_hawl_year_dates
+        dates.to_h { |key, value| [ Date.iso8601(key), Date.iso8601(value) ] }
+      end
+    end
+
     def clear_inapplicable_inputs
       unless hawl_depleted?
         self.hawl_restart_date = nil

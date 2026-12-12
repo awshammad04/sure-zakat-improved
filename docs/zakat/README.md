@@ -221,9 +221,14 @@ Sure has a record for, the report says so ("First balance recorded in Sure").
 - A dip below Nisab with some money left keeps the Hawl (R15).
 - A day with nothing left at all restarts it: the next Hawl starts when the
   money reaches Nisab again (S20).
-- If a day cannot be valued (a share not set for that day, or no rate or gold
-  price within five days), the start is left unknown and the figure stays an
-  estimate, rather than quietly starting later.
+- If a day cannot be valued because a balance, account detail, or dated rate
+  is unverified, it cannot establish depletion. This includes days between
+  the legs of a confirmed transfer. A later verified zero can establish a
+  new cycle. Past years whose continuity depends on the gap need review
+  before Sure calculates an amount.
+  Previously verified year dates and dates with recorded payments can still
+  be opened during a gap. Sure shows the saved payments and recalculates the
+  year from the records when verification becomes possible.
 - Debts due on earlier days are not deducted when finding the start (see
   §12).
 

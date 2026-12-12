@@ -95,6 +95,133 @@ class ZakatAssessment::PastYearsTest < ActiveSupport::TestCase
     assert_equal BigDecimal("225"), evaluation.past_years.sole.due
   end
 
+  test "a transfer gap leaves the Hawl unverified without restarting it" do
+    with_test_publication(7_000, from: START - 10)
+    cash = cash_from_start
+    savings = zakat_account("Savings", opening: 0, opened_on: START)
+    in_transit = START + 30
+    received = in_transit + 2
+    confirmed_transfer(from: cash, to: savings, amount: 9_000, out_on: in_transit, in_on: received)
+    run_syncs(cash, savings)
+    report = zakat_report({ cash => "all_mine", savings => "all_mine" })
+    evaluation = evaluate(report)
+
+    assert evaluation.cash_reader.snapshot(as_of: in_transit).transfer_gap
+    assert_nil evaluation.hawl_series.find { |point| point.date == in_transit }.wealth
+    assert_equal BigDecimal("9000"), evaluation.hawl_series.find { |point| point.date == received }.wealth
+    assert_nil evaluation.hawl_info
+    assert_equal [ AS_OF, HAWL_START ], evaluation.past_years.map(&:end_on)
+    assert_equal [ HAWL_START, START ], evaluation.past_years.map(&:start)
+    evaluation.past_years.each do |year|
+      assert_equal :needs_review, year.status
+      assert_nil year.due
+      assert_includes year.reasons, :records_incomplete
+    end
+
+    depleted_on = HAWL_START + 30
+    replenished_on = depleted_on + 2
+    add_entry(savings, date: depleted_on, amount: 9_000)
+    add_entry(savings, date: replenished_on, amount: -9_000)
+    run_syncs(savings)
+
+    restarted = evaluate(report)
+    assert_equal BigDecimal("0"), restarted.hawl_series.find { |point| point.date == depleted_on }.wealth
+    assert_equal replenished_on, restarted.hawl_info.start
+    assert_equal [ HAWL_START ], restarted.past_years.map(&:end_on)
+    assert_nil restarted.past_years.sole.due
+  end
+
+  test "a backdated entry leaves past year figures unverified until balances are rebuilt" do
+    with_test_publication(7_000, from: START - 10)
+    cash = cash_from_start
+    run_syncs(cash)
+    report = zakat_report({ cash => "all_mine" })
+    assert_equal BigDecimal("225"), evaluate(report).past_years.first.due
+
+    changed_on = AS_OF - 5
+    add_entry(cash, date: changed_on, amount: 3_000)
+    stale = evaluate(report)
+
+    assert_includes stale.stale_accounts, cash
+    assert_nil stale.hawl_series.find { |point| point.date == AS_OF }.wealth
+    assert_nil stale.hawl_info
+    refute stale.past_years.any?(&:amount_known?)
+
+    run_syncs(cash)
+    updated = evaluate(report)
+    assert_equal :below_nisab, updated.past_years.first.status
+    assert_equal BigDecimal("6000"), updated.past_years.first.wealth
+    assert_equal BigDecimal("225"), updated.past_years.last.due
+  end
+
+  test "a missing balance row after recorded activity cannot be carried forward into history" do
+    with_test_publication(7_000, from: START - 10)
+    cash = cash_from_start
+    add_entry(cash, date: AS_OF, amount: 1_000)
+    run_syncs(cash)
+    report = zakat_report({ cash => "all_mine" })
+
+    # Simulate an incomplete materialization with revisions already marked current.
+    cash.balances.find_by!(date: AS_OF, currency: "JOD").delete
+    evaluation = evaluate(report)
+
+    assert_equal :unreflected_activity, evaluation.account_lines.sole.reason
+    assert_nil evaluation.hawl_series.last.wealth
+    assert_equal :needs_review, evaluation.past_years.first.status
+    assert_nil evaluation.past_years.first.due
+    assert_equal BigDecimal("225"), evaluation.past_years.last.due
+  end
+
+  test "a balance in a later window still needs a proven earlier opening basis" do
+    cash = cash_from_start
+    add_entry(cash, date: AS_OF - 1, amount: 1_000)
+    run_syncs(cash)
+    reader = ZakatAssessment::CashReader.new(zakat_report({ cash => "all_mine" }))
+    first_dates = reader.first_recorded_dates([ cash ])
+
+    values = reader.daily_values([ cash ], AS_OF - 1, AS_OF, first_dates: first_dates, stale_accounts: [])
+    assert_equal [ BigDecimal("8000"), BigDecimal("8000") ], values.fetch(cash.id).values
+
+    cash.balances.find_by!(date: START, currency: "JOD").delete
+    values = reader.daily_values([ cash ], AS_OF - 1, AS_OF, first_dates: first_dates, stale_accounts: [])
+    assert_equal [ nil, nil ], values.fetch(cash.id).values
+    assert_equal :unproven_basis, reader.read_on(cash, AS_OF).reason
+  end
+
+  test "unanswered interest on a later account blocks only the years containing it" do
+    with_test_publication(7_000, from: START - 10)
+    cash = cash_from_start
+    run_syncs(cash)
+    later = zakat_account("Later savings", opening: 1_000, opened_on: HAWL_START + 20)
+    report = zakat_report({ cash => "all_mine", later => { share_percent: 100, interest_status: "unknown" } })
+
+    evaluation = evaluate(report)
+    assert_equal :details_unanswered, evaluation.account_lines.find { |line| line.account == later }.reason
+    assert_equal :needs_review, evaluation.past_years.first.status
+    assert_nil evaluation.past_years.first.due
+    assert_equal BigDecimal("225"), evaluation.past_years.last.due
+
+    report.choice_for(later).update!(interest_status: "none")
+    assert_equal BigDecimal("250"), evaluate(report).past_years.first.due
+  end
+
+  test "a newly eligible account or an asset with no purpose leaves affected years open" do
+    with_test_publication(7_000, from: START - 10)
+    cash = cash_from_start
+    run_syncs(cash)
+    report = zakat_report({ cash => "all_mine" })
+    new_account = zakat_account("Undecided cash", opening: 2_000, opened_on: HAWL_START + 20)
+    land = zakat_asset("Unclassified land", value: 3_000, opened_on: HAWL_START + 40)
+
+    assert_nil evaluate(report).past_years.first.due
+    report.account_choices.create!(account: new_account, included: false)
+    assert_nil evaluate(report).past_years.first.due
+    land_choice = report.account_choices.create!(account: land, included: false, purpose: "personal", ownership_effective_on: AS_OF + 1)
+    assert_nil evaluate(report).past_years.first.due
+    land_choice.update!(ownership_effective_on: nil)
+    assert_equal BigDecimal("225"), evaluate(report).past_years.first.due
+  end
+
   test "a year in which a grazing herd was held needs review before any amount" do
     with_test_publication(7_000, from: START - 10)
     cash = cash_from_start

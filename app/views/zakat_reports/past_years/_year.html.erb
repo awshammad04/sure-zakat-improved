@@ -9,7 +9,9 @@
   <div class="flex flex-wrap items-start justify-between gap-2">
     <div class="space-y-0.5">
       <h3 class="text-base font-medium text-primary"><%= t("zakat_reports.past_years.year.title", date: zakat_gregorian(year.end_on)) %></h3>
-      <p class="text-xs text-secondary"><%= t("zakat_reports.past_years.year.ran", from: zakat_date(year.start), to: zakat_date(year.end_on)) %></p>
+      <% if year.start %>
+        <p class="text-xs text-secondary"><%= t("zakat_reports.past_years.year.ran", from: zakat_date(year.start), to: zakat_date(year.end_on)) %></p>
+      <% end %>
     </div>
     <%= render "zakat_reports/past_years/status", calculation: status, payment: zakat_payment_status(due, paid), paid: paid, currency: currency %>
   </div>
@@ -26,7 +28,7 @@
     </ul>
   <% end %>
 
-  <% chart = zakat_past_year_chart(@evaluation, year) %>
+  <% chart = zakat_past_year_chart(@evaluation, year) if year.start %>
   <%= render "zakat_reports/past_years/chart", chart: chart, year: year if chart %>
 
   <div class="grid gap-4 @3xl:grid-cols-2">
@@ -48,7 +50,7 @@
           <% end %>
         </ul>
       <% else %>
-        <p class="text-sm text-secondary"><%= t("zakat_reports.past_years.year.no_holdings") %></p>
+        <p class="text-sm text-secondary"><%= t(year.wealth.nil? ? "zakat_reports.common.unavailable" : "zakat_reports.past_years.year.no_holdings") %></p>
       <% end %>
 
       <h4 class="pt-2 text-xs font-medium uppercase text-secondary"><%= t("zakat_reports.past_years.year.debts") %></h4>
@@ -65,7 +67,7 @@
           <% end %>
         </ul>
       <% else %>
-        <p class="text-sm text-secondary"><%= t("zakat_reports.past_years.year.no_debts") %></p>
+        <p class="text-sm text-secondary"><%= t(year.debts_total.nil? ? "zakat_reports.common.unavailable" : "zakat_reports.past_years.year.no_debts") %></p>
       <% end %>
     </div>
 
@@ -82,7 +84,7 @@
         <% end %>
       </dl>
       <p class="text-xs text-secondary">
-        <%= t("zakat_reports.past_years.year.nisab_#{year.nisab_kind}") %>
+        <%= t("zakat_reports.past_years.year.nisab_#{year.nisab_kind}") if year.nisab_kind %>
         <% if year.gold_per_gram %> · <%= t("zakat_reports.past_years.year.gold", price: zakat_amount_text(year.gold_per_gram, currency)) %><% end %>
         <% year.rates.each do |code, rate| %> · 1 <%= code %> = <%= number_with_precision(rate, precision: 4, strip_insignificant_zeros: true) %> <%= currency %><% end %>
       </p>

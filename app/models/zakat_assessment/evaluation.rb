@@ -64,6 +64,7 @@ class ZakatAssessment::Evaluation
 
   # How far back the records are read for the Hawl.
   MAX_LOOKBACK_DAYS = 1830
+  ZERO = BigDecimal("0")
 
   attr_reader :assessment, :today, :account_lines, :asset_lines, :debt_lines, :nisab, :hawl, :hawl_info, :result,
               :reasons, :data_status, :stale_accounts, :undecided_accounts, :hawl_window
@@ -88,6 +89,11 @@ class ZakatAssessment::Evaluation
                          :gold_per_gram, :rates, :base, :due, :status, :reasons) do
     def amount_known? = %i[due estimated].include?(status)
     def partial? = status == :needs_review
+
+    def self.unverified(end_on:, start: nil)
+      new(start: start, end_on: end_on, holdings: [], debts: [], wealth: nil, debts_total: nil, nisab: nil,
+          nisab_kind: nil, gold_per_gram: nil, rates: {}, base: nil, due: nil, status: :needs_review, reasons: [ :records_incomplete ])
+    end
   end
   Holding = Data.define(:account, :native, :jod, :grams)
   PastDebt = Data.define(:line, :owed_jod)
@@ -110,7 +116,7 @@ class ZakatAssessment::Evaluation
         end_on = assessment.corrected_hawl_due_date(year_start) || assessment.hijri_anniversary(start, count)
         break if end_on.nil? || end_on > as_of || (zero_on && end_on >= zero_on)
 
-        years << past_year(year_start, end_on, opening_unknown: count == 1 && opening_unknown?(start))
+        years << past_year(year_start, end_on, chain_start: start, opening_unknown: count == 1 && opening_unknown?(start))
         year_start = end_on
       end
       years
@@ -122,6 +128,15 @@ class ZakatAssessment::Evaluation
   def opening_unknown?(start)
     before = hawl_series.find { |point| point.date == start - 1 }
     before.nil? || before.wealth.nil?
+  end
+
+  def unverified_history_through?(date)
+    return true if @history_unavailable || needs_rate_series? || (hawl_series.empty? && stale_accounts.any?)
+
+    unless defined?(@first_unverified_hawl_day)
+      @first_unverified_hawl_day = hawl_series.find { |point| point.wealth.nil? || (point.wealth.positive? && point.nisab.nil?) }&.date
+    end
+    @first_unverified_hawl_day.present? && @first_unverified_hawl_day <= date
   end
 
   # [start, first zero day after it (or nil)] for each Hawl chain in the
@@ -240,7 +255,7 @@ class ZakatAssessment::Evaluation
       @asset_lines = assets.map { |account| asset_line(account) }
       @debt_lines = debt_reader.lines.map { |line| debt_line(line) }
       @nisab = ZakatAssessment::Nisab.new(assessment, rates: rates).resolve
-      @hawl = evaluate_hawl
+      @hawl = evaluate_hawl(selection_needs_review: snapshot.selection_needs_review)
 
       collect_reasons(snapshot)
       @result = ZakatAssessment::Policy.new(policy_input).result
@@ -257,7 +272,7 @@ class ZakatAssessment::Evaluation
       not_current = :balance_not_current if @stale_accounts.include?(account)
       reason = not_current || reading.reason || ownership_reason(choice) || interest_reason(choice)
       owned = reading.balance && share ? reading.balance * share : nil
-      interest = choice.interest_present? && share&.positive? ? choice.interest_amount.to_d : BigDecimal("0")
+      interest = share&.positive? ? interest_in(choice) : ZERO
 
       reason = :interest_exceeds_share if reason.nil? && owned && interest > owned
       eligible = owned - interest if reason.nil? && owned
@@ -272,9 +287,9 @@ class ZakatAssessment::Evaluation
                       interest: interest, eligible: eligible, quote: quote, eligible_jod: eligible_jod, reason: reason)
     end
 
-    def ownership_reason(choice)
+    def ownership_reason(choice, on = as_of)
       return :ownership_unanswered if choice.share_fraction.nil?
-      return :ownership_not_for_date unless choice.ownership_applies_on?(as_of)
+      return :ownership_not_for_date unless choice.ownership_applies_on?(on)
 
       nil
     end
@@ -390,44 +405,56 @@ class ZakatAssessment::Evaluation
     # share of cash and stock held for sale reaches that day's Nisab, after
     # the last day it was all gone; a dip with some money left does not
     # reset it. It completes one Hijri year later, then each Hijri year.
-    def evaluate_hawl
+    def evaluate_hawl(selection_needs_review:)
       unknown = ZakatAssessment::Policy::Hawl.unknown
-      contributors = account_lines.map { |line| [ line.account, line.choice ] } +
-        asset_lines.select { |line| line.choice&.counted_purpose? }.map { |line| [ line.account, line.choice ] }
-      return unknown if contributors.empty?
+      @history_unavailable = selection_needs_review
+      return unknown if selection_needs_review
 
-      accounts = contributors.map(&:first)
-      firsts = cash_reader.first_recorded_dates(accounts).values.compact
-      return unknown if firsts.empty?
+      contributors = account_lines.to_h { |line| [ line.account, line.choice ] }
+      undecided_accounts.each { |account| contributors[account] = nil }
+      asset_lines.each do |line|
+        choice = line.choice
+        contributors[line.account] = choice if choice&.purpose.nil? || choice.counted_purpose? || choice.ownership_effective_on
+      end
 
-      from = [ firsts.min, as_of - MAX_LOOKBACK_DAYS ].max
+      accounts = contributors.keys
+      first_dates = cash_reader.first_recorded_dates(accounts)
+      first_record = first_dates.values.min
+      if first_record.nil?
+        @history_unavailable = accounts.any?
+        return unknown
+      end
+
+      from = [ first_record, as_of - MAX_LOOKBACK_DAYS ].max
       return unknown if from > as_of
 
       @hawl_window = [ from, as_of ]
-      currencies = accounts.map(&:currency).uniq - [ ZakatAssessment::Rates::TARGET ]
+      currencies = contributors.filter_map do |account, choice|
+        account.currency if choice && (choice.purpose.nil? || choice.counted_purpose?)
+      end.uniq - [ ZakatAssessment::Rates::TARGET ]
       @hawl_series_bases = currencies + [ ZakatAssessment::Rates::GOLD ]
       if @hawl_series_bases.any? { |base| !ZakatAssessment::Rates.series_fetched?(base, from, as_of) }
         @hawl_pending = true
         return unknown
       end
 
-      values = cash_reader.daily_values(accounts, from, as_of)
+      values = cash_reader.daily_values(accounts, from, as_of, first_dates: first_dates, stale_accounts: stale_accounts)
+      transfer_days = cash_reader.transfer_gap_days(from, as_of)
       fx = currencies.to_h { |currency| [ currency, rates.daily(currency, from: from, to: as_of) ] }
       gold = rates.daily(ZakatAssessment::Rates::GOLD, from: from, to: as_of)
-      totals = (from..as_of).index_with { |day| total_on(day, contributors, values, fx, gold) }
+      @hawl_inputs = { contributors: contributors, values: values, first_dates: first_dates, fx: fx, gold: gold }
+      totals = (from..as_of).index_with { |day| total_on(day) unless transfer_days.include?(day) }
       thresholds = (from..as_of).index_with { |day| nisab_on(day, gold) }
-      @hawl_inputs = { contributors: contributors, values: values, fx: fx, gold: gold }
       @hawl_series = totals.map do |day, total|
         HawlPoint.new(date: day, wealth: total, debts: debts_due_by(day), nisab: thresholds[day])
       end
-      # A day the records cannot value (a share not set for it, or no rate)
-      # leaves the start unknown rather than quietly moving it later.
-      return unknown if totals.values.any?(&:nil?)
-
-      last_zero = totals.select { |_day, total| total.zero? }.keys.max
+      # An unverifiable day can hide depletion. A later verified zero
+      # establishes a fresh start, independent of gaps in the old cycle.
+      last_zero = totals.keys.reverse.find { |day| totals[day]&.zero? }
+      return unknown if totals.any? { |day, total| total.nil? && (last_zero.nil? || day > last_zero) }
       start = nil
       totals.each do |day, total|
-        next if total.zero? || (last_zero && day <= last_zero)
+        next if (last_zero && day <= last_zero) || total.zero?
 
         threshold = thresholds[day]
         # Money on a day with no Nisab to compare it with: the start cannot
@@ -460,7 +487,7 @@ class ZakatAssessment::Evaluation
       due = corrected || calculated
       return unknown if due.nil?
 
-      @hawl_info = HawlInfo.new(start: start, start_kind: (start == firsts.min ? :first_record : :reached),
+      @hawl_info = HawlInfo.new(start: start, start_kind: (start == first_record ? :first_record : :reached),
                                 cycle_start: cycle_start, due: due, calculated_due: calculated, corrected: corrected.present?)
       status = if as_of < due then :in_progress
       elsif as_of == due then :complete
@@ -478,74 +505,89 @@ class ZakatAssessment::Evaluation
 
     # The user's share of cash and stock held for sale in JOD on `day`; nil
     # when any part of it is not known for that day.
-    def total_on(day, contributors, values, fx, gold = {})
-      contributors.sum(BigDecimal("0")) do |account, choice|
-        value = values.dig(account.id, day)
-        break nil if value.nil?
-        next BigDecimal("0") if value.zero?
-
-        trade = choice.purpose.present?
-        # Stock counts only on days it is held for sale.
-        next BigDecimal("0") if trade && !(choice.counted_purpose? && choice.ownership_applies_on?(day))
-
-        share = choice.ownership_applies_on?(day) ? choice.share_fraction : nil
-        break nil if share.nil?
-        next BigDecimal("0") if share.zero?
+    def total_on(day)
+      @hawl_inputs[:contributors].sum(ZERO) do |account, choice|
+        amount = historical_amount(account, choice, day)
+        break nil if amount.nil?
+        next amount if amount.zero?
 
         if choice.metal?
-          metal = metal_value_on(choice, day, gold)
-          break nil if metal.nil?
+          jod = metal_value_on(choice, day, @hawl_inputs[:gold], grams: amount)
+          break nil if jod.nil?
 
-          next metal * share
+          next jod
         end
 
-        rate = account.currency == ZakatAssessment::Rates::TARGET ? BigDecimal("1") : fx.dig(account.currency, day)
+        rate = account.currency == ZakatAssessment::Rates::TARGET ? BigDecimal("1") : @hawl_inputs[:fx].dig(account.currency, day)
         break nil if rate.nil?
 
-        eligible_native(choice, value * share) * rate
+        amount * rate
       end
     end
 
-    # Cash that is the owner's on a past day: their share less the bank
-    # interest in the account (S21). Sure only knows the interest amount as
-    # of today, not when it arrived, so it is taken out of every day; the
-    # Hawl start this gives is flagged for review (interest_history_unknown).
-    def eligible_native(choice, owned)
+    # Verified owned cash or asset value in its native currency, or pure
+    # grams for metals. Unanswered details are distinct from a known zero.
+    def historical_amount(account, choice, day)
+      first = @hawl_inputs[:first_dates][account.id]
+      return ZERO if first && day < first
+      return nil if choice.nil?
+
+      is_asset = account.accountable_type != "Depository"
+      if is_asset
+        return nil if choice.purpose.nil?
+
+        applies = choice.ownership_applies_on?(day)
+        return (ZERO if applies) unless choice.counted_purpose?
+        # Stock only contributes from the date it was held for sale or savings.
+        return ZERO unless applies
+      end
+
+      value = @hawl_inputs[:values].dig(account.id, day)
+      return nil if value.nil? || ownership_reason(choice, day)
+
+      share = choice.share_fraction
+      return choice.pure_grams && choice.pure_grams * share if is_asset && choice.metal?
+      return value * share if is_asset
+      return nil if interest_reason(choice)
+
+      owned = value * share
       interest = interest_in(choice)
-      interest.positive? ? [ owned - interest, BigDecimal("0") ].max : owned
+      # An actual zero in the ledger can prove depletion. The current
+      # interest amount cannot prove that positive past cash was all interest.
+      return owned if day < as_of && owned.zero?
+      return nil if interest > owned || (day < as_of && interest.positive? && interest == owned)
+
+      owned - interest
     end
 
     def interest_in(choice)
-      choice.purpose.blank? && choice.interest_present? && choice.interest_amount ? choice.interest_amount.to_d : BigDecimal("0")
+      return ZERO unless choice && choice.purpose.blank? && choice.share_fraction&.positive? && choice.interest_present?
+
+      choice.interest_amount.to_d
     end
 
-    def past_year(start, end_on, opening_unknown: false)
+    def past_year(start, end_on, chain_start:, opening_unknown: false)
       inputs = @hawl_inputs
       point = hawl_series.find { |each| each.date == end_on }
       reasons = []
       reasons << :opening_unknown if opening_unknown
-      reasons << :records_incomplete if point.nil? || hawl_series.any? { |each| each.date.between?(start, end_on) && each.wealth.nil? }
+      reasons << :records_incomplete if point.nil? || hawl_series.any? { |each| each.date.between?(chain_start, end_on) && each.wealth.nil? }
 
       holdings = inputs[:contributors].filter_map do |account, choice|
-        value = inputs[:values].dig(account.id, end_on)
-        next if value.nil? || value.zero?
-        next if choice.purpose.present? && !(choice.counted_purpose? && choice.ownership_applies_on?(end_on))
-
-        share = choice.ownership_applies_on?(end_on) ? choice.share_fraction : nil
-        next if share.nil? || share.zero?
+        amount = historical_amount(account, choice, end_on)
+        next unless amount&.positive?
 
         if choice.metal?
-          jod = metal_value_on(choice, end_on, inputs[:gold])
-          Holding.new(account: account, native: nil, jod: jod && jod * share, grams: choice.pure_grams && choice.pure_grams * share)
+          jod = metal_value_on(choice, end_on, inputs[:gold], grams: amount)
+          Holding.new(account: account, native: nil, jod: jod, grams: amount)
         else
           rate = rate_on(account.currency, end_on)
-          native = eligible_native(choice, value * share)
-          Holding.new(account: account, native: native, jod: rate && native * rate, grams: nil)
+          Holding.new(account: account, native: amount, jod: rate && amount * rate, grams: nil)
         end
       end
       reasons << :rate_missing if holdings.any? { |holding| holding.jod.nil? }
       reasons << :interest_history_unknown if inputs[:contributors].any? { |_account, choice| interest_in(choice).positive? }
-      choices = inputs[:contributors].to_h
+      choices = inputs[:contributors]
       silver_grams = holdings.sum(BigDecimal("0")) { |holding| holding.grams && choices[holding.account].kind_silver? ? holding.grams : 0 }
       reasons << :asset_review if asset_lines.any? { |line| line.needs_review? && line.account.start_date < end_on }
 
@@ -594,14 +636,12 @@ class ZakatAssessment::Evaluation
       @hawl_inputs[:fx].dig(currency, day) || rates.quote(currency, on: day).then { |quote| quote.rate if quote.usable? }
     end
 
-    # A metal's value in JOD on a day, before the share: pure grams at the
-    # price the user gave, or at that day's gold price.
-    def metal_value_on(choice, day, gold)
-      return nil if choice.pure_grams.nil?
+    def metal_value_on(choice, day, gold, grams: choice.pure_grams)
+      return nil if grams.nil?
 
       price = manual_metal_price(choice, day)
       price ||= gold[day] / ZakatAssessment::Nisab::GRAMS_PER_TROY_OUNCE if choice.kind_gold? && gold[day]
-      price && choice.pure_grams * price
+      price && grams * price
     end
 
     # The price per gram the user entered, if it is valid on `day`: dated on

@@ -579,6 +579,92 @@ class ZakatReportsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match /Nothing due/, response.body
   end
 
+  test "a completed year keeps its payment while a backdated balance is unverified and recalculates after sync" do
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" })
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-past-year-due']", text: /220\.900 JOD/
+    payment = assessment.payments.create!(hawl_end_on: AS_OF, amount: 50, paid_on: TODAY, note: "Saved contribution")
+
+    add_entry(@cash, date: AS_OF - 4, amount: 1_000)
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-year-option'][aria-current=true]", text: /Year to 4 December 2026.*Needs review/m
+    assert_select "[data-testid='zakat-past-year-wealth']", text: /Not available yet/
+    assert_select "[data-testid='zakat-past-year-due']", text: /Not worked out/
+    assert_select "[data-testid='zakat-payment-status']", text: /Paid so far: 50\.000 JOD/
+    assert_select "[data-testid='zakat-past-year'] li", text: /Saved contribution.*50\.000 JOD/m
+    assert_select "[data-testid='zakat-unmatched-payments']", count: 0
+
+    run_syncs(@cash)
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-past-year-due']", text: /195\.900 JOD/
+    assert_select "[data-testid='zakat-payment-status']", text: /Partly paid/
+    assert_select "[data-testid='zakat-past-year'] li", text: /Saved contribution.*50\.000 JOD/m
+    assert_equal AS_OF, payment.reload.hawl_end_on
+  end
+
+  test "a previously listed unpaid year stays selectable while interest is unresolved" do
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" })
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-past-year-due']", text: /220\.900 JOD/
+
+    choice = assessment.choice_for(@cash)
+    choice.update!(interest_status: "unknown")
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-year-option'][aria-current=true]", text: /Year to 4 December 2026.*Needs review/m
+    assert_select "[data-testid='zakat-past-year-wealth']", text: /Not available yet/
+    assert_select "[data-testid='zakat-past-year-due']", text: /Not worked out/
+
+    choice.update!(interest_status: "none")
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-past-year-due']", text: /220\.900 JOD/
+    assert_select "[data-testid='zakat-payment-status']", text: /Unpaid/
+  end
+
+  test "an older saved payment identifies its year during a gap even before the year was listed" do
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" })
+    payment = assessment.payments.create!(hawl_end_on: AS_OF, amount: 50, paid_on: TODAY)
+    add_entry(@cash, date: AS_OF - 4, amount: 1_000)
+
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-past-year']", text: /Hawl year ending 4 December 2026.*Needs review.*50\.000 JOD/m
+    assert_select "[data-testid='zakat-unmatched-payments']", count: 0
+    assert_equal AS_OF, payment.reload.hawl_end_on
+  end
+
+  test "the past-year chart keeps transfer days unknown and shows their verified amount after the entries align" do
+    receiver = zakat_account("Transfer savings", opening: 0)
+    zakat_report({ @cash => "all_mine", @usd => "all_mine", receiver => "all_mine" })
+    transfer = confirmed_transfer(from: @cash, to: receiver, amount: 6_000, out_on: AS_OF - 1, in_on: AS_OF + 1)
+    run_syncs(@cash, receiver)
+
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-past-year-wealth']", text: /Not available yet/
+    assert_select "[data-testid='zakat-past-year-due']", text: /Not worked out/
+    chart = JSON.parse(css_select("[data-testid='zakat-past-year-chart'] [data-controller='zakat-hawl-chart']").sole["data-zakat-hawl-chart-data-value"])
+    assert_nil chart["points"].find { |point| point["d"] == AS_OF.iso8601 }.fetch("w")
+
+    transfer.inflow_transaction.entry.update!(date: AS_OF - 1)
+    run_syncs(@cash, receiver)
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-past-year-wealth']", text: /8,836\.000 JOD/
+    assert_select "[data-testid='zakat-past-year-due']", text: /220\.900 JOD/
+  end
+
+  test "an unverified opening does not replace a remembered year with a later overlapping year" do
+    report_on = AS_OF + 3
+    seed_quote("USD", on: report_on, rate: "0.709")
+    seed_gold_for_nisab(7_000, on: report_on, series: false)
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" }, as_of: report_on)
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-past-year-due']", text: /220\.900 JOD/
+
+    assessment.choice_for(@cash).update!(ownership_effective_on: HAWL_START + 1)
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-year-option']", count: 1
+    assert_select "[data-testid='zakat-year-option'][aria-current=true]", text: /Year to 4 December 2026.*Needs review/m
+    assert_select "[data-testid='zakat-past-year-due']", text: /Not worked out/
+  end
+
   test "each thing to review is its own row with its button, and what is verified so far sits under the list" do
     zakat_report({ @cash => "all_mine", @usd => {} }, coverage: false)
     get zakat_report_path

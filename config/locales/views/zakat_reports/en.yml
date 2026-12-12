@@ -328,6 +328,7 @@ en:
         intro: Zakat stays due for every year your wealth met the conditions, even if it wasn't paid then (Dar al-Ifta, fatwa 889). Review each year, then record what you paid.
         none_completed: No Hawl year has completed yet on or before the report date.
         hawl_unknown: Sure can't read your past years until it knows when your money reached Nisab. Finish the review on the Zakat page first.
+        history_unverified: Some days in your history still need verification. The list of completed years may be incomplete until the records can be checked.
         records_start: Your records in Sure start on %{date}.
         records_unknown: Sure has no dated records for this report yet.
         estimates_intro: For an earlier year, work out as best you can when your money reached Nisab and how much you held, and enter that estimate (Islamweb, fatwa 228949). Estimates are labelled, and a year without a Nisab figure stays open for review.

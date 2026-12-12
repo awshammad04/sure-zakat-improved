@@ -14,7 +14,10 @@
     <p class="text-sm text-secondary"><%= t(".intro") %></p>
   </header>
 
-  <%= turbo_frame_tag "zakat-past-years-browser", class: "block scroll-mt-20", data: { turbo_action: "advance" } do %>
+  <%= turbo_frame_tag "zakat-past-years-browser", class: "block scroll-mt-20 space-y-4", data: { turbo_action: "advance" } do %>
+    <% if @history_unverified %>
+      <%= render DS::Alert.new(message: t(".history_unverified"), variant: :warning) %>
+    <% end %>
     <% if @selected %>
       <div class="grid gap-4 @3xl:grid-cols-[16rem_1fr] @3xl:items-start">
         <nav class="min-w-0 space-y-2" aria-label="<%= t(".switcher.label") %>" data-testid="zakat-year-switcher" data-controller="zakat-year-switcher">

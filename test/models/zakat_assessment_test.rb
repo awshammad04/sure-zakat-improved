@@ -178,7 +178,11 @@ class ZakatAssessmentTest < ActiveSupport::TestCase
 
     assert_nil assessment.hawl_due_date
     assert_nil assessment.hawl_depletion_status
-    assessment.account_choices.find_by!(account: @cash).update!(share_percent: 100)
+    choice = assessment.account_choices.find_by!(account: @cash)
+    choice.update!(share_percent: 100)
+    assert_nil assessment.reload.evaluation(today: TODAY).hawl_info
+
+    choice.update!(interest_status: "none")
     info = assessment.reload.evaluation(today: TODAY).hawl_info
     assert_equal HAWL_START, info.start
     assert_equal AS_OF, info.due
