@@ -141,3 +141,25 @@ The upgraded application read the existing correction and kept both paid years v
 | Daily web usage redirect and six cash-flow and balances errors | The self-hosted check redirected to the Redis configuration page when its connection failed. The six errors were direct Redis connection timeouts. All seven passed after Redis connectivity recovered. |
 | Admin OAuth revocation assertion | Doorkeeper compares the stored revocation timestamp with the current UTC clock. The unchanged assertion passed on both revisions. The original trigger remains unconfirmed. |
 | SnapTrade authorized-state assertion | The original response rendered the ready-to-authorize status. The authorization check depends on an active token, and the fixture sets a one-hour expiry. The unchanged assertion passed on both revisions. The original trigger remains unconfirmed. |
+
+## Task 04 · Prefer recorded historical calculations to manual estimates
+
+**Status** — verified and closed on 13 December 2026.
+
+**Implementation commit** — `2edcf390c9571a3cffcb627305c2254ac6cb09d0`.
+
+### Implementation decisions
+
+- [PastYearReview](../../app/models/zakat_assessment/past_year_review.rb) uses the recorded calculation when it supplies an amount, including zero below Nisab. A saved estimate supplies the calculation while the records leave the amount open.
+- The year list, detail, payment status, payment progress, and remaining balance use the selected calculation. Incomplete record evidence stays visible. Saved estimates keep their figures, documented basis, and removal action when the records take priority.
+- Selection happens when the page is read. The estimate and payment records keep their existing Hawl year associations through synchronization. [Past Years methodology](../zakat/README.md#6c-past-hawl-years-r16)
+
+### Verification
+
+- **Before the change** — both new request regressions reproduced the issue on Task 03. After sync the list still showed the manual 40.000 JOD as fully paid, and a separate recorded year below Nisab still showed the manual 200.000 JOD as due.
+- **Synchronization regression** — the 40.000 JOD estimate covered the unverified period. After synchronization the record calculation became 195.900 JOD across the page, with the same 50.000 JOD payment and 145.900 JOD remaining. The original estimate figures, documented basis, and payment data stayed with the year. The zero-amount regression also retained its payment history while showing **No Zakat due**.
+- **Focused Rails suite** — 204 tests and 7,367 assertions passed with zero failures, errors, or skips. The suite includes the existing Zakat, Hawl correction, historical FX, Frankfurter, and demo regressions.
+- **Zakat browser suite** — three tests and 85 assertions passed with zero failures, errors, or skips.
+- **Lint and checkout** — RuboCop, ERB lint, and `git diff --check` passed. The eight changed application, configuration, and test files matched the tested checkout after normalizing line endings.
+- **Closeout precedence rerun** — both request tests passed with 50 assertions. A saved estimate supplied the unavailable amount, and a verified zero took precedence over the saved estimate.
+- **Full release verification** — `bin/rails test --seed 49029` passed with **20,460 tests, 129,719 assertions, zero failures, zero errors, and nine skips**. The suite ran with four workers, a fresh disposable PostgreSQL test database, and loopback Redis. All 126 fresh Redis health checks passed.
