@@ -103,6 +103,41 @@ The selected-date report used a dated provider quote or manual rate. Hawl detect
 - Report and history display — [provenance helper](../../app/helpers/zakat_reports_helper.rb), [report details](../../app/views/zakat_reports/_details.html.erb), [Hawl timeline](../../app/views/zakat_reports/_hawl_timeline.html.erb), [past-year detail](../../app/views/zakat_reports/past_years/_year.html.erb), and [report copy](../../config/locales/views/zakat_reports/en.yml).
 - Methodology and regressions — [Zakat guide](../zakat/README.md), [rates](../../test/models/zakat_assessment/rates_test.rb), [evaluation](../../test/models/zakat_assessment/evaluation_test.rb), [assets](../../test/models/zakat_assessment/assets_test.rb), [past years](../../test/models/zakat_assessment/past_years_test.rb), and [report requests](../../test/controllers/zakat_reports_controller_test.rb).
 
-## Next tasks
+## Task 03 · Use the same Hawl cycles across the report and Past Years
 
-- **Task 03** — pending. Integrate with the Hawl year persistence established in Task 01.
+**Status** — verified and closed on 12 December 2026.
+
+**Implementation commit** — `63259d8374528b0044a97cb4d27154b5d841d464`.
+
+### Implementation decisions
+
+- Use one cycle sequence for the report, its day-by-day chart, and every completed year. Each completion-date correction belongs to its original Nisab crossing and annual cycle number. A corrected completion starts the next cycle, whose calculated anniversary still comes from the original crossing.
+- Calculate the nth anniversary directly from the Hijri month and day of that crossing. This keeps a local sighting correction specific to its year. It also preserves day 30 when a later year has it again after an anniversary fell on day 29 in a shorter month. The same crossing and cycle number keep the year identifiable when either boundary is corrected. [Hawl methodology](../zakat/README.md#6-hijri-calendar-and-the-hawl)
+- Under the assessment lock, save or clear the correction and move the year's payments, manual estimate, and `known_hawl_year_dates` together. Update the remembered start of the following year as well. Reject a date that would cross the following completion or merge another year's saved records. Forms rendered before a date change ask the user to review the current year before saving.
+- Keep the most recent completed year on the report between anniversaries. If a correction delays a completion, show that cycle as in progress from its calculated anniversary until the corrected day. Past Years lists a year from its effective completion date, and payments for a later completion remain visible separately on an earlier report.
+
+### Migration
+
+[Migration `20261212130000`](../../db/migrate/20261212130000_add_zakat_hawl_due_date_corrections.rb) adds a non-null JSONB correction map with an empty-object default. Existing single-cycle corrections are read from their original fields and moved to the map when edited. The migration leaves the existing payment, estimate, and remembered-date rows in place.
+
+The populated upgrade ran via `bin/rails db:migrate` on a disposable clone at version `20261212120000`. It contained the Task 01 populated demo data, including modern and V1 assessments, nine accounts, 18 entries, 1,789 balances, seven account choices, a manual debt, two payments and three estimates. The clone included a saved completion correction with a payment and manual estimate, plus two remembered boundaries.
+
+Counts and SHA-256 hashes of sorted pre-existing row data matched for **1,887 rows across 171 tables**, including 23 populated tables. All four sequence states matched. The migration ledger added only `20261212130000`, and both existing assessments received the empty correction map. PostgreSQL schema dumps differed only in the new column and schema version.
+
+The upgraded application read the existing correction and kept both paid years visible during missing rate history. Revising the migrated correction moved its existing payment, manual estimate, and remembered boundary together. The following year's remembered start moved with that boundary, and its payment and completion date stayed on 24 December 2024.
+
+### Verification
+
+- **Focused Rails suite** — 178 tests, 7,236 assertions, zero failures, errors, or skips. The request regressions exercise consecutive corrections, fresh reads after reload, calculated and corrected anniversary boundaries, earlier report dates, legacy correction compatibility, temporary gaps and recovery, stale payment forms, and rollback after payment and estimate rows have been moved.
+- **Zakat browser suite** — three tests and 85 assertions passed with zero failures, errors, or skips. The final rerun used direct test service addresses and loopback Redis.
+- **Lint** — RuboCop and ERB lint passed for the changed files. `git diff --check` passed. All 16 changed application, configuration, database, and test files matched the tested checkout after line-ending normalization.
+- **Initial full Rails run** — `bin/rails test --seed 49029` completed 20,458 tests and 129,638 assertions with three failures, six errors, and nine skips.
+- **Affected-case rerun** — the nine exact cases passed on Task 02 (`c0ad143ec`) and Task 03 in separate disposable test databases with healthy Redis. Each run had 59 assertions and zero failures, errors, or skips.
+- **Full rerun over the Docker network** — 20,458 tests and 129,459 assertions with zero failures, 25 Redis connection errors, and nine skips. This run reproduced the Redis connectivity problem while all three original assertions passed.
+- **Full release verification** — `bin/rails test --seed 49029` passed with **20,458 tests, 129,666 assertions, zero failures, zero errors, and nine skips**. The run used four workers, a fresh disposable PostgreSQL test database, and a real Redis server on the Rails container's loopback interface. All 125 sampled fresh Redis connections succeeded.
+
+| Prior failure | Investigation |
+| --- | --- |
+| Daily web usage redirect and six cash-flow and balances errors | The self-hosted check redirected to the Redis configuration page when its connection failed. The six errors were direct Redis connection timeouts. All seven passed after Redis connectivity recovered. |
+| Admin OAuth revocation assertion | Doorkeeper compares the stored revocation timestamp with the current UTC clock. The unchanged assertion passed on both revisions. The original trigger remains unconfirmed. |
+| SnapTrade authorized-state assertion | The original response rendered the ready-to-authorize status. The authorization check depends on an active token, and the fixture sets a one-hour expiry. The unchanged assertion passed on both revisions. The original trigger remains unconfirmed. |
