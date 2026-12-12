@@ -119,12 +119,20 @@ that this setup does not have, so it is not used and not claimed.
 
 **Which quote is used** (`ZakatAssessment::Rates`):
 
+The selected date, Hawl timeline, and past-year anniversaries use the same
+resolver. It first uses an applicable manual currency rate, then a usable
+provider answer requested for that date. If neither is available, it uses
+the most recent dated cache entry within the window. When published cache
+entries share a date, single-date entries take priority, followed by the
+configured provider order.
+
 | Quote | Used? | Result |
 |---|---|---|
-| Published on the report date | yes | definitive |
+| A rate entered with a source, on the date given or in the following 5 days | yes | **estimate** |
+| A provider answer published on the requested date | yes | exact |
 | Report date is today; latest published quote ≤ 5 days old | yes | definitive (the publisher lags a day or two) |
 | Past date with no quote of its own; latest earlier quote ≤ 5 days old (a weekend, a holiday) | yes | **estimate**, with the quote's date shown |
-| A rate the user entered with a source, dated within 5 days before the date | yes | **estimate** |
+| A historical series entry within the window | yes | **estimate**, with its date and provider shown |
 | Older than 5 days | no | review: "rate too old" |
 | Dated after the report date, zero, negative, non-finite | no | never stored as usable |
 | No source quotes the pair | no | review, with **Enter a rate** next to it |
@@ -137,8 +145,9 @@ If the first source's answer is too old for the date (a publisher pausing
 over a holiday), the next source is asked, and a recent quote from a later
 source is preferred over a stale one from an earlier source.
 
-**Fetching.** The report never calls a provider while rendering. It reads
-the `zakat_rate_quotes` cache; anything missing enqueues `ZakatRatesJob`,
+**Fetching.** The report reads `zakat_rate_quotes` while rendering.
+Historical dates load in batches. Selected report dates and anniversaries
+can request a missing or refreshable single-date answer through `ZakatRatesJob`,
 which asks each unique pair and date once (at most 12 per run, 5-second
 timeout, one retry), stores every answer with its provider, quote date and
 retrieval time, and refreshes the user's open pages through Sure's family
@@ -231,6 +240,13 @@ Sure has a record for, the report says so ("First balance recorded in Sure").
   year from the records when verification becomes possible.
 - Debts due on earlier days are not deducted when finding the start (see
   §12).
+
+An entered currency rate can establish that wealth reaches Nisab on a day
+when the rate is valid. Sure flags the Hawl timing as estimated when the
+search for the start used an entered rate between the last verified zero
+and the threshold crossing. Each day is valued using its own date. An
+older entered rate can therefore support an earlier Hawl date while later
+valuations use their own applicable rates.
 
 The day-by-day rates and gold prices are fetched once per window by the job
 (recorded in the database so the web and worker processes agree; a window
@@ -392,7 +408,8 @@ view. Each shows:
   day's rate, so a bill due and unpaid then stays in that year after it is
   paid;
 - that day's Nisab (published or estimated from gold, with the gold price per
-  gram) and rates;
+  gram) and the rates used, with the same source and quote date shown in
+  the selected-date report;
 - the calculation (wealth − debts = base; Zakat at 2.5% when the base is at
   least the Nisab);
 - its **calculation status**, and separately its **payment status**.
@@ -402,7 +419,7 @@ view. Each shows:
 | Status | When |
 |---|---|
 | **Due** | Every fact is known and the base is at least a published Nisab |
-| **Estimated** | As Due, but the Nisab is estimated from gold or the records start on the year's first day (the opening is unknown, not a verified zero) |
+| **Estimated** | The amount can be worked out using an estimated Nisab or quote, an entered rate in the Hawl timeline, or an estimated opening or interest history |
 | **Below Nisab** | Every fact is known and the base is below that day's Nisab |
 | **Needs review** | A fact is missing (no Nisab for that day, a day the records can't value, a missing rate, a debt to review) or a category rule is unsettled (silver at its own Nisab, a grazing herd, jewelry beyond custom). No amount is worked out, and **never** Nothing due |
 

@@ -93,12 +93,43 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
 
   test "daily rates carry a published quote forward only within the window" do
     seed_quote("USD", on: Date.new(2026, 11, 2), rate: "0.709")
-    daily = rates.daily("USD", from: Date.new(2026, 11, 1), to: Date.new(2026, 11, 10))
+    daily = rates.daily_quotes("USD", from: Date.new(2026, 11, 1), to: Date.new(2026, 11, 10))
 
-    assert_nil daily[Date.new(2026, 11, 1)]
-    assert_equal BigDecimal("0.709"), daily[Date.new(2026, 11, 2)]
-    assert_equal BigDecimal("0.709"), daily[Date.new(2026, 11, 7)]
-    assert_nil daily[Date.new(2026, 11, 8)]
+    refute daily.fetch(Date.new(2026, 11, 1)).usable?
+    assert_equal BigDecimal("0.709"), daily.fetch(Date.new(2026, 11, 2)).rate
+    assert_equal BigDecimal("0.709"), daily.fetch(Date.new(2026, 11, 7)).rate
+    refute daily.fetch(Date.new(2026, 11, 8)).usable?
+  end
+
+  test "single and batch resolution agree before, during, and after a manual rate's effective dates" do
+    entered_on = AS_OF - 4
+    seed_series("USD", rate: "0.71", from: entered_on - 2, to: entered_on + 6)
+    @assessment.set_rate_override("USD", rate: BigDecimal("0.80"), on: entered_on,
+                                  source_title: "Statement", source_url: "https://example.com/statement")
+    @assessment.save!
+    book = rates
+    daily = assert_queries_match(/FROM "zakat_rate_quotes"/, count: 1) do
+      book.daily_quotes("USD", from: entered_on - 1, to: entered_on + 6)
+    end
+
+    assert_empty book.missing
+    single = rates
+    daily.each_key do |date|
+      assert_equal single.quote("USD", on: date), daily.fetch(date)
+    end
+    (entered_on..entered_on + 5).each do |date|
+      assert_equal [ :override, BigDecimal("0.80"), entered_on, "Statement", "https://example.com/statement" ],
+        daily.fetch(date).deconstruct_keys(nil).values_at(:status, :rate, :quoted_on, :source_title, :source_url)
+    end
+    [ entered_on - 1, entered_on + 6 ].each do |date|
+      assert_predicate daily.fetch(date), :series?
+      assert_predicate daily.fetch(date), :estimated?
+      assert_equal BigDecimal("0.71"), daily.fetch(date).rate
+    end
+    assert_no_queries_match(/FROM "zakat_rate_quotes"/) do
+      book.quote("USD", on: entered_on + 6)
+      assert_equal [ [ "USD", entered_on + 6 ] ], book.missing
+    end
   end
 
   # --- The provider path ---------------------------------------------------
@@ -185,16 +216,24 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
 
     assert_equal 2, count
     assert_equal [ Date.new(2026, 11, 1), Date.new(2026, 11, 4) ], ZakatRateQuote.where(base: "XAU").order(:quoted_on).pluck(:quoted_on)
-    assert_equal BigDecimal("2510.25"), rates.daily("XAU", from: Date.new(2026, 11, 1), to: Date.new(2026, 11, 6))[Date.new(2026, 11, 6)]
+    quote = rates.daily_quotes("XAU", from: Date.new(2026, 11, 1), to: Date.new(2026, 11, 6)).fetch(Date.new(2026, 11, 6))
+    assert_equal BigDecimal("2510.25"), quote.rate
+    assert_equal [ Date.new(2026, 11, 4), PMA, true ], [ quote.quoted_on, quote.provider, quote.series? ]
   end
 
   test "a series never relabels a single answer's date, so an estimate stays an estimate" do
     saturday = Date.new(2026, 11, 28)
     seed_quote("USD", on: saturday, rate: "0.709", quoted_on: saturday - 2)
-    series = ->(from, to, start_date, end_date) { ok((start_date..end_date).map { |day| Rate.new(date: day, from: from, to: to, rate: 0.709) }) }
+    series = ->(from, to, start_date, end_date) { ok((start_date..end_date).map { |day| Rate.new(date: day, from: from, to: to, rate: 0.715) }) }
     source_with(FakeProvider.new(series: series)).fetch_series(base: "USD", quote: "JOD", from: saturday - 3, to: saturday)
 
-    assert_equal :prior, rates.quote("USD", on: saturday).status
+    quote = rates.quote("USD", on: saturday)
+    daily = rates.daily_quotes("USD", from: saturday - 3, to: saturday)
+    assert_equal :prior, quote.status
+    assert_equal BigDecimal("0.709"), quote.rate
+    assert_equal saturday - 2, quote.quoted_on
+    refute quote.series?
+    assert_equal quote, daily.fetch(saturday)
   end
 
   test "a failed series is reported as failed, so it is not marked as fetched" do

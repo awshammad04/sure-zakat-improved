@@ -190,7 +190,9 @@ class ZakatAssessment::EvaluationTest < ActiveSupport::TestCase
 
     # The day-by-day series takes the same gold price on a Ramadan day: no flat 7,000.
     evaluation = evaluate(fixture_report)
-    assert_equal BigDecimal("9000"), evaluation.send(:nisab_on, ramadan, { ramadan => gold_per_ounce_for(9_000) }).round(6)
+    daily_gold = rates.daily_quotes("XAU", from: ramadan, to: ramadan + 1)
+    assert_equal inside.gold_quote, daily_gold.fetch(ramadan)
+    assert_equal inside.amount, evaluation.send(:nisab_on, ramadan, daily_gold)
   end
 
   test "an official figure set up to be used as the Nisab still applies inside its own season" do

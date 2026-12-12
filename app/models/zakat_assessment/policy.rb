@@ -20,6 +20,10 @@ class ZakatAssessment::Policy
   RATE = BigDecimal("0.025")
   CURRENCY = "JOD".freeze
 
+  def self.amount_for(base)
+    (base * RATE).round(Money::Currency.new(CURRENCY).default_precision, BigDecimal::ROUND_HALF_UP)
+  end
+
   Hawl = Data.define(:status, :start_date, :due_date) do
     # status: :complete (completes on the date), :in_progress, :past_due,
     #         :unknown or :needs_confirmation
@@ -50,9 +54,9 @@ class ZakatAssessment::Policy
     elsif hawl.status == :in_progress
       build(:hawl_in_progress)
     elsif conditions.any?
-      build(:estimated, amount: zakat_on_base)
+      build(:estimated, amount: self.class.amount_for(base))
     else
-      build(:zakat_due, amount: zakat_on_base)
+      build(:zakat_due, amount: self.class.amount_for(base))
     end
   end
 
@@ -99,10 +103,6 @@ class ZakatAssessment::Policy
       when 0 then :at
       else :below
       end
-    end
-
-    def zakat_on_base
-      (base * RATE).round(Money::Currency.new(CURRENCY).default_precision, BigDecimal::ROUND_HALF_UP)
     end
 
     def build(verdict, amount: nil)

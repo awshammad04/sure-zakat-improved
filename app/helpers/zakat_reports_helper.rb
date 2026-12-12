@@ -205,6 +205,18 @@ module ZakatReportsHelper
     t("zakat_reports.providers.#{key.to_s.tr(":", "_")}", default: key.to_s)
   end
 
+  def zakat_quote_provenance(quote)
+    status = quote.series? ? :series : quote.status
+    parts = [ t("zakat_reports.details.quote_status.#{status}", date: quote.quoted_on && zakat_gregorian(quote.quoted_on)) ]
+    if quote.provider
+      parts << zakat_external_link(zakat_provider_name(quote.provider), ZAKAT_PROVIDER_URLS[quote.provider])
+    elsif quote.status == :override
+      parts << zakat_external_link(quote.source_title, quote.source_url)
+    end
+    parts << t("zakat_reports.details.retrieved", time: l(quote.retrieved_at, format: :short)) if quote.retrieved_at
+    safe_join(parts, " · ")
+  end
+
   # The counted wealth before debts, by category, in a fixed order with fixed
   # colours (checked for colour-blind separation and contrast in light and
   # dark): cash, gold and silver, and other assets held for sale or kept as

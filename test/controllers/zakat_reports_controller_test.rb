@@ -62,7 +62,9 @@ class ZakatReportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "missing quotes are fetched in the background, never while rendering" do
-    ZakatAssessment.start_for!(zakat_user).update!(as_of_date: AS_OF + 1)
+    on = AS_OF + 1
+    ZakatRateQuote.where(base: "XAU", requested_on: (on - ZakatAssessment::Rates::MAX_QUOTE_AGE_DAYS)..on).delete_all
+    ZakatAssessment.start_for!(zakat_user).update!(as_of_date: on)
 
     assert_enqueued_with(job: ZakatRatesJob) do
       get zakat_report_path
@@ -577,6 +579,26 @@ class ZakatReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-testid='zakat-past-year-due']", text: /Not worked out/
     assert_select "[data-testid='zakat-estimate-this-year']"
     assert_no_match /Nothing due/, response.body
+  end
+
+  test "the report and its past year show the same entered rate and source" do
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" })
+    url = "https://example.com/statement"
+    assessment.set_rate_override("USD", rate: BigDecimal("0.8"), on: AS_OF, source_title: "Bank statement", source_url: url)
+    assessment.save!
+    rate_details = /1 USD = 0\.8 JOD.*Entered by you, 4 December 2026.*Bank statement/m
+
+    get zakat_report_path
+    assert_select "[data-testid='zakat-amount']", text: /230\.000 JOD/
+    assert_select "[data-testid='zakat-rates'] li", text: rate_details do
+      assert_select "a[href=?]", url, text: "Bank statement"
+    end
+
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-past-year-due']", text: /230\.000 JOD/
+    assert_select "[data-testid='zakat-past-year-quotes'] li", text: rate_details do
+      assert_select "a[href=?]", url, text: "Bank statement"
+    end
   end
 
   test "a completed year keeps its payment while a backdated balance is unverified and recalculates after sync" do

@@ -125,15 +125,7 @@
                   <% end %>
                 </span>
                 <span class="text-xs">
-                  <%= t(".quote_status.#{quote.status}", date: (quote.quoted_on ? zakat_gregorian(quote.quoted_on) : nil)) %>
-                  <% if quote.provider %>
-                    · <%= zakat_external_link(zakat_provider_name(quote.provider), ZakatReportsHelper::ZAKAT_PROVIDER_URLS[quote.provider]) %>
-                  <% elsif quote.status == :override %>
-                    · <%= zakat_external_link(quote.source_title, quote.source_url) %>
-                  <% end %>
-                  <% if quote.retrieved_at %>
-                    · <%= t(".retrieved", time: l(quote.retrieved_at, format: :short)) %>
-                  <% end %>
+                  <%= zakat_quote_provenance(quote) %>
                   <% if quote.base != ZakatAssessment::Rates::GOLD && (!quote.usable? || quote.status == :override) %>
                     · <%= link_to t(".enter_rate"), edit_zakat_report_rate_path(quote.base), class: "text-link underline", data: { turbo_frame: "drawer", turbo_prefetch: false } %>
                   <% end %>

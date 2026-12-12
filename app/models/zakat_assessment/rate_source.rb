@@ -72,9 +72,8 @@ class ZakatAssessment::RateSource
   # Every quote between the dates, from the first source that answers. Rows
   # are stored under their own "<source>:series" key, apart from single
   # answers, so a series (which may repeat a rate over days without a
-  # publication) can never relabel a single answer's date. Used only for the
-  # Hawl start suggestion. Returns the number stored, 0 when the sources
-  # answered with nothing, nil when every source failed.
+  # publication) can never relabel a single answer's date. Returns the number
+  # stored, 0 when the sources answered with nothing, nil when every source failed.
   def fetch_series(base:, quote:, from:, to:)
     answered = false
     sources.each do |source|

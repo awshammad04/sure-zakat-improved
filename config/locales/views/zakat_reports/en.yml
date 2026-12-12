@@ -46,7 +46,8 @@ en:
       sync_account: Sync %{name}
     conditions:
       nisab_estimated: The Nisab is %{nisab}, not an official published figure.
-      rate_estimated: A currency rate is from an earlier day or was entered by you.
+      rate_estimated: A rate is estimated from earlier or historical data, or was entered by you.
+      hawl_manual_fx: Rates you entered were used to estimate the Hawl.
       hawl_unknown: Sure can't yet tell from your records when your money reached Nisab.
       hawl_needs_confirmation: Something about your Hawl needs confirming.
       hawl_past_due: Your Hawl completed on %{due_date}; this figure is for a later date.
@@ -321,6 +322,7 @@ en:
         pending: Reading your records to find when your money reached Nisab…
         unknown: Set each account's share, and Sure finds when your money reached Nisab.
       from_records: 'Taken from the dates your money entered your accounts in Sure: a deposit recorded today for 10 November counts from 10 November.'
+      manual_fx: Rates you entered were used to estimate these Hawl dates.
     past_years:
       index:
         back: Back to Zakat
@@ -398,6 +400,8 @@ en:
         opening_unknown: Your records start on this year's first day, so the Hawl may have begun earlier.
         records_incomplete: Some days in this year can't be valued from your records.
         rate_missing: An exchange rate for the year's last day is missing.
+        rate_estimated: A rate on the year's last day is estimated or was entered by you.
+        hawl_manual_fx: Rates you entered were used to estimate this Hawl.
         debt_review: A debt due on the year's last day needs your review on the Zakat page.
         nisab_missing: There is no Nisab for the year's last day (no published figure and no gold price).
         gold_nisab: The Nisab for that day is estimated from the price of gold.
@@ -556,6 +560,7 @@ en:
         current: Latest published, %{date}
         prior: From %{date}, the last earlier quote (estimate)
         override: Entered by you, %{date} (estimate)
+        series: Historical series entry dated %{date} (estimate)
         pending: Being fetched
         stale: Last quote %{date}, too old to use
         unsupported: No provider quotes this currency
@@ -569,7 +574,7 @@ en:
       nisab_published: "%{authority} published %{amount} (decided %{decided}, published %{published}). Sure uses it from %{from} to %{until}, the season it was announced for."
       publication_link: Publication
       decision_link: Council decision
-      nisab_gold: "%{grams} g × %{price} per gram. The gram price is the gold quote of %{ounce} per troy ounce ÷ %{grams_per_ounce} g, published %{date} by %{provider}."
+      nisab_gold: "%{grams} g × %{price} per gram. The gram price is the gold quote of %{ounce} per troy ounce ÷ %{grams_per_ounce} g, using the %{provider} quote dated %{date}."
       nisab_missing: No published figure covers this date and no dated gold price is available yet.
       nisab_pending: Getting the gold price for this date.
       nisab_reference: Dar al-Ifta's announcement of 23 Feb 2026 (7,000 JOD, for Ramadan 1447) is shown for reference only. The Nisab follows the day's gold price on every date, Ramadan included, so it never switches to a fixed figure for a few weeks and back.

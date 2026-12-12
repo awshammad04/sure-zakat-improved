@@ -72,5 +72,8 @@
       <%= t(evaluation.needs_rate_series? ? ".status.pending" : ".status.unknown") %>
     <% end %>
   </p>
+  <% if evaluation.hawl_uses_manual_fx? %>
+    <p class="text-xs text-secondary"><%= t(".manual_fx") %></p>
+  <% end %>
   <p class="text-xs text-secondary"><%= t(".from_records") %></p>
 <% end %>

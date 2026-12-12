@@ -110,7 +110,7 @@ class ZakatAssessment::AssetsTest < ActiveSupport::TestCase
     assert_includes earlier.reasons.map { |reason| [ reason.key, reason.subject ] }, [ :metal_price_after_date, silver ]
     # The chart's series values it the same way on that day, and not before it was held.
     gold_only = ZakatAssessment::Evaluation.instance_method(:metal_value_on).bind(earlier)
-    gold_prices = earlier.send(:rates).daily(ZakatAssessment::Rates::GOLD, from: held_from - 1, to: AS_OF - 10)
+    gold_prices = earlier.send(:rates).daily_quotes(ZakatAssessment::Rates::GOLD, from: held_from - 1, to: AS_OF - 10)
     assert_in_delta (100 * GOLD_PER_GRAM).to_f, gold_only.call(@report.choice_for(gold), AS_OF - 10, gold_prices).to_f, 0.001
 
     @report.update!(as_of_date: held_from - 1)

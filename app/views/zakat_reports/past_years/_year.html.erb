@@ -86,8 +86,16 @@
       <p class="text-xs text-secondary">
         <%= t("zakat_reports.past_years.year.nisab_#{year.nisab_kind}") if year.nisab_kind %>
         <% if year.gold_per_gram %> · <%= t("zakat_reports.past_years.year.gold", price: zakat_amount_text(year.gold_per_gram, currency)) %><% end %>
-        <% year.rates.each do |code, rate| %> · 1 <%= code %> = <%= number_with_precision(rate, precision: 4, strip_insignificant_zeros: true) %> <%= currency %><% end %>
       </p>
+      <% if year.quotes.any? %>
+        <ul class="space-y-1 text-xs text-secondary" data-testid="zakat-past-year-quotes">
+          <% year.quotes.each do |quote| %>
+            <li>
+              <%= quote.usable? ? zakat_rate_text(quote) : quote.base %> · <%= zakat_quote_provenance(quote) %>
+            </li>
+          <% end %>
+        </ul>
+      <% end %>
     </div>
   </div>
 

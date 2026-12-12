@@ -82,6 +82,100 @@ class ZakatAssessment::PastYearsTest < ActiveSupport::TestCase
     assert_equal BigDecimal("72"), years.first.debts.sole.owed_jod
   end
 
+  test "the report and a completed year use the same manual quote for holdings and debt" do
+    with_test_publication(7_000, from: HAWL_START - 10)
+    cash = zakat_account("USD cash", opening: 10_000, currency: "USD")
+    seed_series("USD", rate: "0.71")
+    seed_quote("USD", on: AS_OF, rate: "0.71")
+    report = zakat_report({ cash => "all_mine" })
+    report.debt_items.create!(kind: "manual", name: "USD debt", amount: 100, currency: "USD", due_on: AS_OF, share_percent: 100)
+    report.set_rate_override("USD", rate: BigDecimal("0.80"), on: AS_OF - 5, source_title: "Bank statement",
+                             source_url: "https://example.com/statement")
+    report.save!
+    confirm_debts(report)
+
+    evaluation = evaluate(report)
+    year = evaluation.past_years.sole
+    assert_equal BigDecimal("198"), evaluation.result.amount
+    assert_equal evaluation.result.amount, year.due
+    assert_equal BigDecimal("8000"), year.holdings.sole.jod
+    assert_equal BigDecimal("80"), year.debts.sole.owed_jod
+    assert_equal :estimated, year.status
+    refute_predicate evaluation, :hawl_uses_manual_fx?
+    refute_includes year.reasons, :hawl_manual_fx
+    assert_equal evaluation.account_lines.sole.quote, evaluation.debt_lines.sole.quote
+    assert_equal evaluation.quotes_used, year.quotes
+    assert_equal [ :override, AS_OF - 5, "Bank statement", "https://example.com/statement" ],
+      year.quotes.sole.deconstruct_keys(nil).values_at(:status, :quoted_on, :source_title, :source_url)
+
+    add_entry(cash, date: AS_OF - 1, amount: 100)
+    stale = evaluate(report)
+    assert_nil stale.hawl_series.last.wealth
+    refute stale.past_years.any?(&:amount_known?)
+  end
+
+  test "a manual quote can establish an estimated Hawl but expires for later dated valuations" do
+    with_test_publication(7_000, from: HAWL_START - 10)
+    cash = zakat_account("USD cash", opening: 10_000, currency: "USD", opened_on: HAWL_START - 2)
+    add_entry(cash, date: HAWL_START + 6, amount: -1_000)
+    run_syncs(cash)
+    seed_series("USD", rate: "0.69")
+    seed_quote("USD", on: AS_OF, rate: "0.69")
+    report = zakat_report({ cash => "all_mine" })
+    assert_equal HAWL_START + 6, evaluate(report).hawl_info.start
+
+    report.set_rate_override("USD", rate: BigDecimal("0.72"), on: HAWL_START, source_title: "Bank statement")
+    report.save!
+    evaluation = evaluate(report)
+    wealth_by_day = evaluation.hawl_series.to_h { |point| [ point.date, point.wealth ] }
+    assert_equal [ 6_900, 7_200, 7_200, 7_590 ], wealth_by_day.values_at(HAWL_START - 1, HAWL_START, HAWL_START + 5, HAWL_START + 6)
+    assert_equal HAWL_START, evaluation.hawl_info.start
+    assert_predicate evaluation, :hawl_uses_manual_fx?
+    assert_includes evaluation.result.conditions, :hawl_manual_fx
+
+    year = evaluation.past_years.sole
+    assert_equal BigDecimal("189.750"), year.due
+    assert_equal evaluation.result.amount, year.due
+    assert_equal :exact, year.quotes.sole.status
+    assert_equal AS_OF, year.quotes.sole.quoted_on
+    assert_includes year.reasons, :hawl_manual_fx
+  end
+
+  test "a single-date quote refines the report and a past anniversary in the same way" do
+    with_test_publication(7_000, from: HAWL_START - 10)
+    cash = zakat_account("USD cash", opening: 0, currency: "USD", opened_on: HAWL_START - 1, sync: false)
+    add_entry(cash, date: HAWL_START, amount: -10_000)
+    run_syncs(cash)
+    seed_series("USD", rate: "0.71", from: AS_OF - 400)
+    report = zakat_report({ cash => "all_mine" })
+
+    series_report = evaluate(report)
+    report.update!(as_of_date: AS_OF + 2)
+    series_year = evaluate(report).past_years.sole
+    assert_equal AS_OF, series_year.end_on
+    assert_equal BigDecimal("177.500"), series_report.result.amount
+    assert_equal series_report.result.amount, series_year.due
+    assert_equal :estimated, series_report.result.verdict
+    assert_equal :estimated, series_year.status
+    assert_equal series_report.quotes_used, series_year.quotes
+    assert_predicate series_year.quotes.sole, :series?
+
+    travel 1.minute
+    published = seed_quote("USD", on: AS_OF, rate: "0.78")
+    published_year = evaluate(report).past_years.sole
+    report.update!(as_of_date: AS_OF)
+    published_report = evaluate(report)
+    assert_equal AS_OF, published_year.end_on
+    assert_equal BigDecimal("195.000"), published_report.result.amount
+    assert_equal published_report.result.amount, published_year.due
+    assert_equal :zakat_due, published_report.result.verdict
+    assert_equal :due, published_year.status
+    assert_equal published_report.quotes_used, published_year.quotes
+    refute_predicate published_year.quotes.sole, :series?
+    assert_equal [ :exact, PMA, AS_OF, published.retrieved_at ],
+      published_year.quotes.sole.deconstruct_keys(nil).values_at(:status, :provider, :quoted_on, :retrieved_at)
+  end
+
   test "a year completed before a later depletion is kept" do
     with_test_publication(7_000, from: START - 10)
     cash = cash_from_start

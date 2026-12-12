@@ -4,7 +4,7 @@
 #
 # A quote is used only when its own date is known and fits the report date:
 #   :same     JOD itself, rate 1
-#   :exact    published on the report date
+#   :exact    dated on the report date
 #   :current  the report date is today and the quote is the latest one
 #             published, at most MAX_QUOTE_AGE_DAYS old (publishers lag a day
 #             or two and skip weekends)
@@ -17,8 +17,9 @@
 #   :unsupported  no source quotes the pair
 #   :unavailable  the sources failed or answered with an unusable rate
 #
-# A later quote never stands in for an earlier date, and a missing rate is
-# never treated as 1.
+# A historical series entry retains its series provenance and is estimated
+# even if its date matches the report date. A later quote never stands in for
+# an earlier date, and a missing rate is never treated as 1.
 class ZakatAssessment::Rates
   TARGET = "JOD".freeze
   GOLD = "XAU".freeze
@@ -28,10 +29,11 @@ class ZakatAssessment::Rates
   USABLE = %i[same exact current prior override].freeze
   ESTIMATED = %i[prior override].freeze
 
-  Quote = Data.define(:base, :rate, :status, :requested_on, :quoted_on, :provider, :retrieved_at, :source_title, :source_url) do
+  Quote = Data.define(:base, :rate, :status, :requested_on, :quoted_on, :provider, :retrieved_at, :source_title, :source_url, :series) do
     def usable? = ZakatAssessment::Rates::USABLE.include?(status)
-    def estimated? = ZakatAssessment::Rates::ESTIMATED.include?(status)
+    def estimated? = usable? && (series? || ZakatAssessment::Rates::ESTIMATED.include?(status))
     def pending? = status == :pending
+    def series? = series
     def convert(amount) = usable? && amount ? amount * rate : nil
   end
 
@@ -68,75 +70,85 @@ class ZakatAssessment::Rates
     @assessment = assessment
     @today = today
     @source_keys = source_keys
+    @series_sources = source_keys.index_by { |key| self.class.series_provider(key) }
+    @provider_order = (source_keys + @series_sources.keys).each_with_index.to_h
     @cache = {}
+    @direct_quotes = {}
+    @requested = Set.new
   end
 
   def quote(base, on:)
-    @cache[[ base, on ]] ||= resolve(base, on)
+    pair = [ base, on ]
+    @requested.add(pair)
+    @cache.fetch(pair) { daily_quotes(base, from: on, to: on).fetch(on) }
   end
 
-  # Pairs to ask the providers about: never fetched, or due for a refresh.
+  # Only explicit report and anniversary requests can enqueue single-date
+  # work. The historical scan gets its quotes from the batch and the series job.
   def missing
-    @cache.filter_map do |(base, on), quote|
-      [ base, on ] if quote.pending? || refresh_due?(base, on)
+    @requested.filter_map do |pair|
+      quote = @cache.fetch(pair)
+      next if %i[same override].include?(quote.status)
+
+      direct = @direct_quotes.fetch(pair)
+      pair if quote.pending? || direct.empty? || direct.any?(&:refresh_due?)
     end
   end
 
-  # Rate per day between the dates from published quotes, each day carrying
-  # the latest quote at most MAX_QUOTE_AGE_DAYS old; nil where there is none.
-  def daily(base, from:, to:)
-    return (from..to).index_with { BigDecimal("1") } if base == TARGET
+  # A single date and a historical window run the same resolver against
+  # the same cache rows. A range loads the evidence for all its dates at once.
+  def daily_quotes(base, from:, to:)
+    if base == TARGET
+      return (from..to).index_with { |on| @cache[[ base, on ]] ||= build(base, on, status: :same, rate: BigDecimal("1")) }
+    end
 
-    # Days a source actually published: single answers dated on the day they
-    # were asked for, and series rows (kept apart from single answers so a
-    # series can never relabel one). The first source in order wins a day.
-    series_keys = @source_keys.map { |key| self.class.series_provider(key) }
-    rank = (@source_keys + series_keys).each_with_index.to_h
-    rows = ZakatRateQuote.for_pair(base, TARGET).where(status: "ok", quoted_on: (from - MAX_QUOTE_AGE_DAYS)..to)
-      .where("(provider IN (:single) AND quoted_on = requested_on) OR provider IN (:series)", single: @source_keys, series: series_keys)
-      .pluck(:provider, :quoted_on, :rate)
-      .sort_by { |provider, date, _| [ date, rank.fetch(provider, rank.size) ] }
-      .uniq { |_, date, _| date }
-      .map { |_, date, rate| [ date, rate ] }
+    rows = ZakatRateQuote.for_pair(base, TARGET)
+      .where(provider: @provider_order.keys, requested_on: (from - MAX_QUOTE_AGE_DAYS)..to).to_a
+    direct = rows.reject { |row| @series_sources.key?(row.provider) }.group_by(&:requested_on)
+    dated = rows.select { |row| row.quoted_on == row.requested_on && usable_on?(row, row.requested_on) }
+      .sort_by { |row| [ row.quoted_on, @provider_order.fetch(row.provider) ] }.uniq(&:quoted_on)
 
     index = 0
-    last = nil
-    (from..to).index_with do |day|
-      while index < rows.size && rows[index].first <= day
-        last = rows[index]
+    latest = nil
+    (from..to).index_with do |on|
+      while index < dated.size && dated[index].quoted_on <= on
+        latest = dated[index]
         index += 1
       end
-      last.last if last && (day - last.first).to_i <= MAX_QUOTE_AGE_DAYS
+      pair = [ base, on ]
+      @direct_quotes[pair] ||= direct.fetch(on, [])
+      @cache[pair] ||= resolve(base, on, @direct_quotes.fetch(pair), latest)
     end
   end
 
   private
     attr_reader :assessment, :today
 
-    def resolve(base, on)
-      return build(base, on, status: :same, rate: BigDecimal("1")) if base == TARGET
-
-      if (override = assessment.rate_override_for(base, on))
+    def resolve(base, on, direct, latest)
+      if base != GOLD && (override = assessment.rate_override_for(base, on))
         return build(base, on, status: :override, rate: override[:rate], quoted_on: override[:on],
                      source_title: override[:source_title], source_url: override[:source_url])
       end
 
-      rows = ZakatRateQuote.for_pair(base, TARGET).where(requested_on: on, provider: @source_keys).index_by(&:provider)
-      return build(base, on, status: :pending) if rows.empty?
+      # A usable answer for this request takes precedence over the series.
+      # Some series repeat a price on days when nothing was published.
+      answers = direct.select(&:ok?).sort_by { |row| @provider_order.fetch(row.provider) }
+      selected = answers.find { |row| usable_on?(row, on) }
+      selected ||= latest if latest && self.class.recent_enough?(latest, on)
+      selected ||= answers.first
+      return classify(selected, base, on) if selected
 
-      # A recent enough quote from a later source beats a stale one from an
-      # earlier source.
-      oks = @source_keys.filter_map { |key| rows[key] if rows[key]&.ok? }
-      ok = oks.find { |row| self.class.recent_enough?(row, on) } || oks.first
-      if ok
-        classify(ok, base, on)
-      elsif @source_keys.any? { |key| rows[key].nil? }
+      if direct.empty? || direct.size < @source_keys.size
         build(base, on, status: :pending)
-      elsif rows.values.all? { |row| row.status == "unsupported" }
+      elsif direct.all? { |row| row.status == "unsupported" }
         build(base, on, status: :unsupported)
       else
         build(base, on, status: :unavailable)
       end
+    end
+
+    def usable_on?(row, on)
+      row.ok? && self.class.recent_enough?(row, on) && ExchangeRate.valid_rate?(row.rate)
     end
 
     def classify(row, base, on)
@@ -153,18 +165,13 @@ class ZakatAssessment::Rates
           :prior
         end
 
-      build(base, on, status: status, rate: (BigDecimal(row.rate.to_s) unless status == :unavailable),
-            quoted_on: row.quoted_on, provider: row.provider, retrieved_at: row.retrieved_at)
+      series = @series_sources.key?(row.provider)
+      build(base, on, status: status, rate: (row.rate unless status == :unavailable), quoted_on: row.quoted_on,
+            provider: @series_sources.fetch(row.provider, row.provider), retrieved_at: row.retrieved_at, series: series)
     end
 
-    def refresh_due?(base, on)
-      return false if base == TARGET || assessment.rate_override_for(base, on)
-
-      ZakatRateQuote.for_pair(base, TARGET).where(requested_on: on, provider: @source_keys).any?(&:refresh_due?)
-    end
-
-    def build(base, on, status:, rate: nil, quoted_on: nil, provider: nil, retrieved_at: nil, source_title: nil, source_url: nil)
+    def build(base, on, status:, rate: nil, quoted_on: nil, provider: nil, retrieved_at: nil, source_title: nil, source_url: nil, series: false)
       Quote.new(base: base, rate: rate, status: status, requested_on: on, quoted_on: quoted_on, provider: provider,
-                retrieved_at: retrieved_at, source_title: source_title, source_url: source_url)
+                retrieved_at: retrieved_at, source_title: source_title, source_url: source_url, series: series)
     end
 end
