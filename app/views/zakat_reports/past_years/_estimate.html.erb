@@ -1,14 +1,15 @@
-<%# locals: (estimate:, payments:, currency:) %>
+<%# locals: (review:, payments:, currency:) %>
 <%# A year before the records, from the user's documented estimate. %>
 <% paid = payments.sum(&:amount) %>
-<%= render DS::Card.new(class: "gap-4 scroll-mt-20", id: "estimate-#{estimate.hawl_end_on.iso8601}", data: { testid: "zakat-estimated-year", status: estimate.status }) do %>
+<% due = review.due %>
+<%= render DS::Card.new(class: "gap-4 scroll-mt-20", id: "estimate-#{review.end_on.iso8601}", data: { testid: "zakat-estimated-year", status: review.status }) do %>
   <div class="flex flex-wrap items-start justify-between gap-2">
     <div class="space-y-0.5">
-      <h3 class="text-base font-medium text-primary"><%= t("zakat_reports.past_years.year.title", date: zakat_gregorian(estimate.hawl_end_on)) %></h3>
-      <p class="text-xs text-secondary"><%= zakat_hijri(estimate.hawl_end_on) %></p>
+      <h3 class="text-base font-medium text-primary"><%= t("zakat_reports.past_years.year.title", date: zakat_gregorian(review.end_on)) %></h3>
+      <p class="text-xs text-secondary"><%= zakat_hijri(review.end_on) %></p>
     </div>
-    <%= render "zakat_reports/past_years/status", calculation: estimate.status, payment: zakat_payment_status(estimate.due, paid), paid: paid, currency: currency %>
+    <%= render "zakat_reports/past_years/status", calculation: review.status, payment: zakat_payment_status(due, paid), paid: paid, currency: currency %>
   </div>
-  <%= render "zakat_reports/past_years/estimate_figures", estimate: estimate, currency: currency %>
-  <%= render "zakat_reports/past_years/payments", end_on: estimate.hawl_end_on, payments: payments, due: estimate.due, paid: paid, currency: currency %>
+  <%= render "zakat_reports/past_years/estimate_figures", review: review, currency: currency %>
+  <%= render "zakat_reports/past_years/payments", end_on: review.end_on, payments: payments, due: due, paid: paid, currency: currency %>
 <% end %>

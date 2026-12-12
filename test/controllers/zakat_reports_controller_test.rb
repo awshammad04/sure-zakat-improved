@@ -768,6 +768,61 @@ class ZakatReportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal AS_OF, payment.reload.hawl_end_on
   end
 
+  test "a saved estimate gives way to the synchronized calculation while its basis and payments stay with the year" do
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" })
+    get zakat_report_past_years_path(year: AS_OF)
+    add_entry(@cash, date: AS_OF - 4, amount: 1_000)
+
+    post zakat_report_past_year_estimates_path, params: {
+      zakat_past_year: { hawl_end_on: AS_OF.iso8601, wealth: 1_600, nisab: 1_000, basis: "Balance from my savings book" }
+    }
+    assert_redirected_to zakat_report_past_years_path(year: AS_OF.iso8601, anchor: "zakat-past-years-browser")
+    estimate = assessment.past_year_estimates.find_by!(hawl_end_on: AS_OF)
+    payment = assessment.payments.create!(hawl_end_on: AS_OF, amount: 50, paid_on: TODAY, note: "Saved contribution")
+    estimate_attributes = estimate.attributes
+    payment_attributes = payment.attributes
+
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-year-option'][aria-current=true]", text: /Estimated.*Paid.*Due 40\.000 JOD.*Paid 50\.000 JOD/m
+    assert_select "[data-testid='zakat-past-year-wealth']", text: /Not available yet/
+    assert_select "[data-testid='zakat-estimate-figures']", text: /Your estimate for this year.*40\.000 JOD/m
+    assert_select "[data-testid='zakat-past-year-due']", text: /40\.000 JOD/
+    assert_select "[data-testid='zakat-payment-status']", text: "Paid"
+    assert_select "[data-testid='zakat-payment-progress'] [role=progressbar][aria-valuenow='100']"
+    assert_select "[data-testid='zakat-year-panel']", text: /Remaining:/, count: 0
+
+    run_syncs(@cash)
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-year-option'][aria-current=true]", text: /Estimated.*Partly paid.*Due 195\.900 JOD.*Paid 50\.000 JOD/m
+    assert_select "[data-testid='zakat-year-option'][aria-current=true]", text: /Your estimate/, count: 0
+    assert_select "[data-testid='zakat-past-year-due']", text: /195\.900 JOD/
+    assert_select "[data-testid='zakat-payment-status']", text: "Partly paid"
+    assert_select "[data-testid='zakat-payment-progress'] [role=progressbar][aria-valuenow='25']"
+    assert_select "[data-testid='zakat-year-panel']", text: /Remaining: 145\.900 JOD/
+    assert_select "[data-testid='zakat-year-panel'] li", text: /Saved contribution.*50\.000 JOD/m
+    assert_select "[data-testid='zakat-unmatched-payments']", count: 0
+    assert_select "[data-testid='zakat-estimate-figures']", text: /Saved for reference.*Balance from my savings book.*Zakat from this saved estimate\s+40\.000 JOD/m
+
+    assert_equal estimate_attributes, estimate.reload.attributes
+    assert_equal payment_attributes, payment.reload.attributes
+  end
+
+  test "a recorded year below Nisab takes priority over a saved estimate with an amount due" do
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" })
+    assessment.past_year_estimates.create!(hawl_end_on: AS_OF, wealth: 8_000, nisab: 7_000, basis: "Old balance statement")
+    assessment.payments.create!(hawl_end_on: AS_OF, amount: 50, paid_on: TODAY)
+    add_entry(@cash, date: AS_OF - 4, amount: 3_000)
+    run_syncs(@cash)
+
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-year-option'][aria-current=true]", text: /Below Nisab.*No Zakat due/m
+    assert_select "[data-testid='zakat-past-year-due']", text: /0\.000 JOD/
+    assert_select "[data-testid='zakat-payment-status']", text: "Paid so far: 50.000 JOD"
+    assert_select "[data-testid='zakat-payment-progress']", count: 0
+    assert_select "[data-testid='zakat-year-panel']", text: /Remaining:/, count: 0
+    assert_select "[data-testid='zakat-estimate-figures']", text: /Saved for reference.*Old balance statement/m
+  end
+
   test "a previously listed unpaid year stays selectable while interest is unresolved" do
     assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" })
     get zakat_report_past_years_path(year: AS_OF)

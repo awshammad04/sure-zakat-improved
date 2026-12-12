@@ -384,6 +384,8 @@ en:
       estimate:
         badge: Estimate
         yours: Your estimate for this year
+        saved: Saved for reference
+        saved_due: Zakat from this saved estimate
         basis: 'Based on:'
         open: Open for review
         remove: Remove estimate

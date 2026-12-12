@@ -1,11 +1,9 @@
-<%# locals: (year:, payments:, estimate:, currency:) %>
-<%# One completed Hawl year, evaluated as of its anniversary. A partial year
-    (a fact missing) says what is missing and takes the user's documented
-    estimate; when one exists, its figures and status lead. %>
+<%# locals: (review:, payments:, currency:) %>
+<%# One completed Hawl year with anniversary records and any saved estimate. %>
+<% year = review.year %>
 <% paid = payments.sum(&:amount) %>
-<% status = estimate ? estimate.status : year.status %>
-<% due = estimate ? estimate.due : year.due %>
-<%= render DS::Card.new(class: "gap-4 scroll-mt-20", id: "year-#{year.end_on.iso8601}", data: { testid: "zakat-past-year", status: status }) do %>
+<% due = review.due %>
+<%= render DS::Card.new(class: "gap-4 scroll-mt-20", id: "year-#{year.end_on.iso8601}", data: { testid: "zakat-past-year", status: review.status }) do %>
   <div class="flex flex-wrap items-start justify-between gap-2">
     <div class="space-y-0.5">
       <h3 class="text-base font-medium text-primary"><%= t("zakat_reports.past_years.year.title", date: zakat_gregorian(year.end_on)) %></h3>
@@ -13,7 +11,7 @@
         <p class="text-xs text-secondary"><%= t("zakat_reports.past_years.year.ran", from: zakat_date(year.start), to: zakat_date(year.end_on)) %></p>
       <% end %>
     </div>
-    <%= render "zakat_reports/past_years/status", calculation: status, payment: zakat_payment_status(due, paid), paid: paid, currency: currency %>
+    <%= render "zakat_reports/past_years/status", calculation: review.status, payment: zakat_payment_status(due, paid), paid: paid, currency: currency %>
   </div>
 
   <% if year.reasons.any? %>
@@ -74,7 +72,9 @@
     <div class="space-y-2">
       <h4 class="text-xs font-medium uppercase text-secondary"><%= t("zakat_reports.past_years.year.calculation") %></h4>
       <dl class="rounded-lg bg-surface-inset text-sm">
-        <% [ [ :wealth, year.wealth ], [ :debts_total, year.debts_total && -year.debts_total ], [ :base, year.base ], [ :nisab, year.nisab ], [ :due, year.due ] ].each do |key, amount| %>
+        <% amounts = [ [ :wealth, year.wealth ], [ :debts_total, year.debts_total && -year.debts_total ], [ :base, year.base ], [ :nisab, year.nisab ] ] %>
+        <% amounts << [ :due, due ] unless review.uses_estimate? %>
+        <% amounts.each do |key, amount| %>
           <div class="flex items-center justify-between gap-3 px-3 py-1.5" data-testid="zakat-past-year-<%= key %>">
             <dt class="text-secondary"><%= t("zakat_reports.past_years.year.lines.#{key}") %></dt>
             <dd class="font-medium text-primary <%= "privacy-sensitive" unless key == :nisab %>">
@@ -99,8 +99,8 @@
     </div>
   </div>
 
-  <% if estimate %>
-    <%= render "zakat_reports/past_years/estimate_figures", estimate: estimate, currency: currency %>
+  <% if review.estimate %>
+    <%= render "zakat_reports/past_years/estimate_figures", review: review, currency: currency %>
   <% elsif year.partial? %>
     <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-inset p-3 text-sm text-secondary">
       <span><%= t("zakat_reports.past_years.year.partial") %></span>

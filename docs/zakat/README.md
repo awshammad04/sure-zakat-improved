@@ -436,7 +436,10 @@ view. Each shows:
 | **Needs review** | A fact is missing (no Nisab for that day, a day the records can't value, a missing rate, a debt to review) or a category rule is unsettled (silver at its own Nisab, a grazing herd, jewelry beyond custom). No amount is worked out, and **never** Nothing due |
 
 A year that needs review offers **Add your estimate for this year**: the
-user's documented estimate then leads for that year, labelled as theirs.
+user's documented estimate supplies the amount while the records are
+incomplete. As soon as the records produce an amount, including zero below
+Nisab, Sure uses it in the year list, calculation detail, and payment balance.
+The saved estimate and its basis remain visible for reference.
 
 **Payments** the user confirms are recorded per year (`ZakatPayment`: amount
 in JOD, date, note) and kept apart from the calculation: Paid, Partly paid

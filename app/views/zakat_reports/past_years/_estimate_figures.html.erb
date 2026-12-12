@@ -1,18 +1,21 @@
-<%# locals: (estimate:, currency:) %>
-<%# The user's documented estimate for a year: always labelled, with what
-    supports it, and removable. %>
+<%# locals: (review:, currency:) %>
+<% estimate = review.estimate %>
+<% applies = review.uses_estimate? %>
+<% due = applies ? review.due : estimate.due %>
 <div class="space-y-2 rounded-lg border border-subdued p-3" data-testid="zakat-estimate-figures">
   <p class="flex flex-wrap items-center gap-2 text-sm font-medium text-primary">
     <span class="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning"><%= t("zakat_reports.past_years.estimate.badge") %></span>
-    <%= t("zakat_reports.past_years.estimate.yours") %>
+    <%= t(applies ? "zakat_reports.past_years.estimate.yours" : "zakat_reports.past_years.estimate.saved") %>
   </p>
   <p class="text-sm text-secondary"><span class="text-primary"><%= t("zakat_reports.past_years.estimate.basis") %></span> <%= estimate.basis %></p>
   <dl class="rounded-lg bg-surface-inset text-sm">
-    <% [ [ :wealth, estimate.wealth ], [ :debts_total, -estimate.debts ], [ :base, estimate.base ], [ :nisab, estimate.nisab ], [ :due, estimate.due ] ].each do |key, amount| %>
-      <div class="flex items-center justify-between gap-3 px-3 py-1.5">
-        <dt class="text-secondary"><%= t("zakat_reports.past_years.year.lines.#{key}") %></dt>
+    <% [ [ :wealth, estimate.wealth ], [ :debts_total, -estimate.debts ], [ :base, estimate.base ], [ :nisab, estimate.nisab ], [ :due, due ] ].each do |key, amount| %>
+      <% testid = ("zakat-past-year-due" if applies && key == :due) %>
+      <% label = key == :due && !applies ? "zakat_reports.past_years.estimate.saved_due" : "zakat_reports.past_years.year.lines.#{key}" %>
+      <%= tag.div class: "flex items-center justify-between gap-3 px-3 py-1.5", data: { testid: testid } do %>
+        <dt class="text-secondary"><%= t(label) %></dt>
         <dd class="font-medium text-primary privacy-sensitive"><%= amount.nil? ? t("zakat_reports.past_years.estimate.open") : zakat_amount(amount, currency) %></dd>
-      </div>
+      <% end %>
     <% end %>
   </dl>
   <div class="flex justify-end">
