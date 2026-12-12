@@ -33,6 +33,7 @@
   <%= styled_form_with model: ZakatPayment.new(hawl_end_on: end_on, paid_on: Date.current), url: zakat_report_payments_path, method: :post,
                        class: "grid gap-2 @md:grid-cols-[1fr_1fr_2fr_auto] @md:items-end", data: { testid: "zakat-payment-form", turbo_frame: "_top" } do |f| %>
     <%= f.hidden_field :hawl_end_on %>
+    <%= hidden_field_tag "zakat_payment[hawl_dates_revision]", @assessment.hawl_dates_revision, id: nil %>
     <%= f.number_field :amount, label: t("zakat_reports.past_years.payments.amount"), min: 0, step: "any", inputmode: "decimal", required: true %>
     <%= f.date_field :paid_on, label: t("zakat_reports.past_years.payments.paid_on"), max: Date.current.iso8601, required: true %>
     <%= f.text_field :note, label: t("zakat_reports.past_years.payments.note"), maxlength: 200 %>

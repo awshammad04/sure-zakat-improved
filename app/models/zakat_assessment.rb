@@ -179,28 +179,58 @@ class ZakatAssessment < ApplicationRecord
     hijri(start).anniversary(years).to_date(offset: hijri_offset_days)
   end
 
-  # The completion date the user corrected for local moon sighting. It is
-  # kept with the Hawl year it was given for (hawl_start_date) and applies
-  # only while the records still put that year's start on the same day.
-  def corrected_hawl_due_date(cycle_start)
-    hawl_due_date if hawl_due_date.present? && hawl_start_date == cycle_start
+  def corrected_hawl_due_date(cycle_key, legacy_start:)
+    stored = hawl_due_date_corrections[cycle_key]
+    return Date.iso8601(stored) if stored
+
+    # The old form stored one correction against the uncorrected start.
+    hawl_due_date if hawl_start_date == legacy_start
+  end
+
+  def hawl_dates_revision
+    fields = %w[as_of_date hijri_offset_days hawl_start_date hawl_due_date hawl_due_date_corrections]
+    Digest::SHA256.hexdigest(fields.map { |field| attribute_in_database(field) }.to_json)
+  end
+
+  # Called under the assessment lock, with the cycle as read before editing.
+  def save_hawl_dates(cycle:, due:, use_calculated:)
+    return save if due.nil? && !use_calculated
+    return reject_hawl_date(:cycle_unavailable) if cycle.nil?
+
+    new_due = use_calculated ? hijri_anniversary(cycle.chain_start, cycle.number) : due
+    following = ZakatAssessment::HawlCycle.build(self, cycle.chain_start, cycle.number + 1, start: new_due)
+    return reject_hawl_date(:out_of_range) unless SUPPORTED_DATES.cover?(new_due)
+    return reject_hawl_date(:not_after_start) if new_due <= cycle.start
+    return reject_hawl_date(:not_before_next) if new_due >= following.due
+    return reject_hawl_date(:year_occupied) if occupied_hawl_date?(cycle, new_due)
+
+    corrections = hawl_due_date_corrections.except(cycle.key)
+    corrections[cycle.key] = new_due.iso8601 unless use_calculated
+    self.hawl_due_date_corrections = corrections
+    if hawl_due_date.present? && hawl_start_date == cycle.legacy_start
+      self.hawl_start_date = nil
+      self.hawl_due_date = nil
+    end
+
+    return false unless save
+
+    move_year!(cycle.due, new_due, start_on: cycle.start)
+    true
   end
 
   # A Hawl year's payments (and the user's estimate for it) follow the year
   # when its completion date is corrected, or the correction is removed.
-  def move_year!(from, to)
+  def move_year!(from, to, start_on:)
     return if from.nil? || to.nil? || from == to
 
     with_lock do
       payments.where(hawl_end_on: from).update_all(hawl_end_on: to, updated_at: Time.current)
-      unless past_year_estimates.exists?(hawl_end_on: to)
-        past_year_estimates.where(hawl_end_on: from).update_all(hawl_end_on: to, updated_at: Time.current)
-      end
-      dates = known_hawl_year_dates.dup
-      if (start = dates.delete(from.iso8601))
-        dates[to.iso8601] = start
-        update_columns(known_hawl_year_dates: dates)
-      end
+      past_year_estimates.where(hawl_end_on: from).update_all(hawl_end_on: to, updated_at: Time.current)
+      old_end = from.iso8601
+      new_end = to.iso8601
+      dates = known_hawl_year_dates.except(old_end).transform_values { |start| start == old_end ? new_end : start }
+      dates[new_end] = start_on.iso8601
+      update_columns(known_hawl_year_dates: dates)
     end
   end
 
@@ -245,6 +275,19 @@ class ZakatAssessment < ApplicationRecord
   end
 
   private
+    def reject_hawl_date(reason)
+      errors.add(:hawl_due_date, reason)
+      false
+    end
+
+    def occupied_hawl_date?(cycle, new_due)
+      return false if new_due == cycle.due
+
+      known_hawl_year_dates.key?(new_due.iso8601) ||
+        hawl_due_date_corrections.except(cycle.key).value?(new_due.iso8601) ||
+        payments.exists?(hawl_end_on: new_due) || past_year_estimates.exists?(hawl_end_on: new_due)
+    end
+
     def remember_hawl_year_dates(evaluation, years)
       to = evaluation.as_of
       from = to - ZakatAssessment::Evaluation::MAX_LOOKBACK_DAYS
@@ -285,7 +328,7 @@ class ZakatAssessment < ApplicationRecord
     end
 
     def hawl_dates_in_order
-      if hawl_start_date && as_of_date && hawl_start_date > as_of_date
+      if inputs_version < INPUTS_VERSION && hawl_start_date && as_of_date && hawl_start_date > as_of_date
         errors.add(:hawl_start_date, :after_as_of)
       end
 

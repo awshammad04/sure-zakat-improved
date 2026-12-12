@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_12_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_12_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -3249,6 +3249,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_120000) do
     t.date "hawl_continuity_confirmed_through"
     t.jsonb "rate_overrides", default: {}, null: false
     t.jsonb "known_hawl_year_dates", default: {}, null: false
+    t.jsonb "hawl_due_date_corrections", default: {}, null: false
     t.index ["user_id"], name: "index_zakat_assessments_on_user_id", unique: true
     t.check_constraint "debt_amount IS NULL OR debt_amount > 0::numeric", name: "zakat_debt_amount_positive"
     t.check_constraint "hijri_offset_days >= '-2'::integer AND hijri_offset_days <= 2", name: "chk_zakat_assessments_hijri_offset"

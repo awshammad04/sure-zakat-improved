@@ -19,13 +19,15 @@
       </div>
 
       <%= styled_form_with model: @assessment, url: zakat_report_hawl_path, method: :patch, class: "space-y-5", data: { testid: "zakat-hawl-form" } do |f| %>
+        <%= hidden_field_tag "zakat_assessment[hawl_dates_revision]", @assessment.hawl_dates_revision, id: nil %>
         <div class="space-y-1">
           <%= f.select :hijri_offset_days, (-2..2).map { |days| [ t(".offsets.#{days}"), days ] }, { label: t(".offset") } %>
           <p class="px-1 text-xs text-secondary"><%= t(".offset_hint") %></p>
         </div>
 
         <% if info %>
-          <% corrected = @assessment.corrected_hawl_due_date(info.cycle_start) %>
+          <% corrected = info.cycle.corrected_due %>
+          <%= hidden_field_tag "zakat_assessment[hawl_cycle_key]", info.cycle.key, id: nil %>
           <%= render "zakat_reports/date_input", form: f, attribute: :hawl_due_date, value: corrected,
                      label: t(".due"), hint: t(".due_hint", date: zakat_date(info.calculated_due)) %>
           <%= hidden_field_tag "zakat_assessment[hawl_due_date_shown]", corrected&.iso8601, id: nil %>

@@ -44,6 +44,7 @@ en:
         other: "%{count} more items are listed below."
       known_so_far: Verified so far
       sync_account: Sync %{name}
+      review_hawl: Review Hawl dates
     conditions:
       nisab_estimated: The Nisab is %{nisab}, not an official published figure.
       rate_estimated: A rate is estimated from earlier or historical data, or was entered by you.
@@ -324,6 +325,7 @@ en:
       from_records: 'Taken from the dates your money entered your accounts in Sure: a deposit recorded today for 10 November counts from 10 November.'
       manual_fx: Rates you entered were used to estimate these Hawl dates.
     past_years:
+      dates_changed: The Hawl dates changed. Review the year before saving again.
       index:
         back: Back to Zakat
         title: Past Hawl years

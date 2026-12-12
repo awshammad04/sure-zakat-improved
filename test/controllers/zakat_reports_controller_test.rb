@@ -21,6 +21,27 @@ class ZakatReportsControllerTest < ActionDispatch::IntegrationTest
     Nokogiri::HTML(response.body).at_css("[data-testid='zakat-report']")
   end
 
+  def choose_report_date(date)
+    patch zakat_report_date_path, params: { zakat_assessment: { as_of_date: date.iso8601 } }
+    assert_redirected_to zakat_report_path
+  end
+
+  def correct_hawl_date(date)
+    get edit_zakat_report_hawl_path
+    revision = css_select("input[name='zakat_assessment[hawl_dates_revision]']").first["value"]
+    key = css_select("input[name='zakat_assessment[hawl_cycle_key]']").first["value"]
+    patch zakat_report_hawl_path, params: { zakat_assessment: { hawl_due_date: date.iso8601, hawl_dates_revision: revision, hawl_cycle_key: key } }
+    assert_redirected_to zakat_report_path(anchor: "zakat-hawl")
+  end
+
+  def assert_hawl_chart(testid, start, due)
+    element = css_select("[data-testid='#{testid}'] [data-controller='zakat-hawl-chart']").first
+    assert element, "Expected #{testid}"
+    chart = JSON.parse(element["data-zakat-hawl-chart-data-value"])
+    assert_equal [ start.iso8601, due.iso8601 ], chart.fetch("hawl").values_at("start", "due")
+    chart
+  end
+
   test "the Reports page links to the Zakat report" do
     get reports_path
     assert_response :success
@@ -326,8 +347,8 @@ class ZakatReportsControllerTest < ActionDispatch::IntegrationTest
     payment = assessment.payments.create!(hawl_end_on: AS_OF, amount: 50, paid_on: AS_OF)
 
     patch zakat_report_hawl_path, params: { zakat_assessment: { hawl_due_date: (AS_OF + 1).iso8601, hawl_due_date_shown: "" } }
-    assessment.reload
-    assert_equal [ HAWL_START, AS_OF + 1 ], [ assessment.hawl_start_date, assessment.hawl_due_date ]
+    assert_redirected_to zakat_report_path(anchor: "zakat-hawl")
+    assert_equal AS_OF + 1, evaluate(assessment).hawl_info.cycle.corrected_due
     # The year now completes the day after the report date: not a past year
     # yet, and its payment moved with it and is still shown.
     assert_equal AS_OF + 1, payment.reload.hawl_end_on
@@ -336,10 +357,133 @@ class ZakatReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-testid='zakat-unmatched-payments']", text: /For the year to 5 December 2026.+50\.000 JOD/m
 
     patch zakat_report_hawl_path, params: { zakat_assessment: { use_calculated_due_date: "1" } }
-    assert_nil assessment.reload.hawl_due_date
+    assert_nil evaluate(assessment).hawl_info.cycle.corrected_due
     assert_equal AS_OF, payment.reload.hawl_end_on
     get zakat_report_past_years_path
     assert_select "[data-testid='zakat-year-option'][aria-current=true]", text: /Year to 4 December 2026.+Partly paid/m
+  end
+
+  test "consecutive corrections stay with their years across report dates and reloads" do
+    start = ZakatAssessment::Hijri.new(1446, 6, 23).to_date
+    with_test_publication(7_000, from: start)
+    cash = zakat_account("Two years of cash", opening: 9_000, opened_on: start)
+    assessment = zakat_report({ cash => "all_mine", @cash => { included: false }, @usd => { included: false } }, as_of: HAWL_START)
+    first_due = HAWL_START + 1
+    second_due = AS_OF + 1
+    first_payment = assessment.payments.create!(hawl_end_on: HAWL_START, amount: 50, paid_on: HAWL_START, note: "First year")
+    first_estimate = assessment.past_year_estimates.create!(hawl_end_on: HAWL_START, wealth: 9_000, nisab: 7_000, basis: "First year")
+
+    get zakat_report_past_years_path
+    assert_hawl_chart("zakat-past-year-chart", start, HAWL_START)
+    correct_hawl_date(first_due)
+    assert_equal [ first_due, first_due ], [ first_payment.reload.hawl_end_on, first_estimate.reload.hawl_end_on ]
+
+    choose_report_date(AS_OF)
+    get zakat_report_path
+    assert_hawl_chart("zakat-hawl-chart", first_due, AS_OF)
+    assert_select "#zakat-result a[href=?]", edit_zakat_report_hawl_path, text: "Review Hawl dates"
+    get zakat_report_past_years_path(year: AS_OF.iso8601)
+    assert_hawl_chart("zakat-past-year-chart", first_due, AS_OF)
+    assessment.reload
+    second_payment = assessment.payments.create!(hawl_end_on: AS_OF, amount: 75, paid_on: AS_OF, note: "Second year")
+    second_estimate = assessment.past_year_estimates.create!(hawl_end_on: AS_OF, wealth: 9_000, nisab: 7_000, basis: "Second year")
+
+    correct_hawl_date(second_due)
+    get zakat_report_path
+    assert_hawl_chart("zakat-hawl-chart", first_due, second_due)
+    assert_select "[data-testid='zakat-hawl-badge']", text: "In progress"
+    get zakat_report_past_years_path
+    assert_select "[data-testid='zakat-year-option']", count: 1
+    assert_select "[data-testid='zakat-unmatched-payments']", text: /75\.000 JOD/
+
+    choose_report_date(second_due)
+    get zakat_report_path
+    assert_equal [ "start", "as_of_due" ], assert_hawl_chart("zakat-hawl-chart", first_due, second_due)["markers"].pluck("kind")
+    get zakat_report_past_years_path(year: second_due.iso8601)
+    assert_select "[data-testid='zakat-year-option']", count: 2
+    assert_hawl_chart("zakat-past-year-chart", first_due, second_due)
+    assert_select "[data-testid='zakat-year-panel'] li", text: /Second year.*75\.000 JOD/m
+
+    choose_report_date(HAWL_START)
+    get zakat_report_path
+    assert_hawl_chart("zakat-hawl-chart", start, first_due)
+    get zakat_report_past_years_path
+    assert_select "[data-testid='zakat-year-option']", count: 0
+
+    choose_report_date(first_due)
+    get edit_zakat_report_hawl_path
+    assert_select "input[name='zakat_assessment[hawl_due_date]'][value='#{first_due.iso8601}']"
+    patch zakat_report_hawl_path, params: { zakat_assessment: { use_calculated_due_date: "1" } }
+    assert_redirected_to zakat_report_path(anchor: "zakat-hawl")
+    assert_equal [ HAWL_START, HAWL_START ], [ first_payment.reload.hawl_end_on, first_estimate.reload.hawl_end_on ]
+    assert_equal [ second_due, second_due ], [ second_payment.reload.hawl_end_on, second_estimate.reload.hawl_end_on ]
+
+    choose_report_date(second_due)
+    add_entry(cash, date: AS_OF - 10, amount: 500)
+    get zakat_report_past_years_path(year: second_due.iso8601)
+    assert_select "[data-testid='zakat-year-panel'] [data-testid='zakat-past-year-wealth']", text: /Not available yet/
+    assert_select "[data-testid='zakat-year-panel'] li", text: /Second year.*75\.000 JOD/m
+    run_syncs(cash)
+    get zakat_report_past_years_path(year: second_due.iso8601)
+    assert_hawl_chart("zakat-past-year-chart", HAWL_START, second_due)
+    assert_select "[data-testid='zakat-year-panel'] li", text: /Second year.*75\.000 JOD/m
+  end
+
+  test "moving a correction refuses an occupied date and payment forms opened before a move" do
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" })
+    payment = assessment.payments.create!(hawl_end_on: AS_OF, amount: 50, paid_on: AS_OF)
+    other = assessment.payments.create!(hawl_end_on: AS_OF - 1, amount: 30, paid_on: AS_OF)
+    revision = assessment.hawl_dates_revision
+
+    patch zakat_report_hawl_path, params: { zakat_assessment: { hawl_due_date: (AS_OF - 1).iso8601 } }
+    assert_response :unprocessable_entity
+    assert_equal [ AS_OF, AS_OF - 1 ], [ payment.reload.hawl_end_on, other.reload.hawl_end_on ]
+    assert_equal revision, assessment.reload.hawl_dates_revision
+
+    correct_hawl_date(AS_OF + 1)
+    assert_no_difference -> { assessment.payments.count } do
+      post zakat_report_payments_path, params: { zakat_payment: { hawl_end_on: AS_OF.iso8601, amount: 55, paid_on: AS_OF.iso8601, hawl_dates_revision: revision } }
+    end
+    assert_match(/Hawl dates changed/, flash[:alert])
+    assert_equal [ AS_OF + 1, AS_OF - 1 ], [ payment.reload.hawl_end_on, other.reload.hawl_end_on ]
+  end
+
+  test "an existing later-year correction survives an earlier report date and correction" do
+    start = ZakatAssessment::Hijri.new(1446, 6, 23).to_date
+    with_test_publication(7_000, from: start)
+    cash = zakat_account("Two years of cash", opening: 9_000, opened_on: start)
+    assessment = zakat_report({ cash => "all_mine", @cash => { included: false }, @usd => { included: false } },
+                              hawl_start_date: HAWL_START, hawl_due_date: AS_OF - 1)
+    payment = assessment.payments.create!(hawl_end_on: AS_OF - 1, amount: 75, paid_on: AS_OF - 1)
+
+    choose_report_date(HAWL_START - 2)
+    correct_hawl_date(HAWL_START - 1)
+    choose_report_date(AS_OF - 1)
+    get zakat_report_path
+    assert_hawl_chart("zakat-hawl-chart", HAWL_START - 1, AS_OF - 1)
+    assert_select "[data-testid='zakat-hawl-badge']", text: "Completes today"
+    get zakat_report_past_years_path(year: (AS_OF - 1).iso8601)
+    assert_hawl_chart("zakat-past-year-chart", HAWL_START - 1, AS_OF - 1)
+    assert_select "[data-testid='zakat-year-panel'] li", text: /75\.000 JOD/
+    assert_equal AS_OF - 1, payment.reload.hawl_end_on
+  end
+
+  test "a failure moving payment associations rolls back the correction and calendar setting" do
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" })
+    payment = assessment.payments.create!(hawl_end_on: AS_OF, amount: 50, paid_on: AS_OF)
+    estimate = assessment.past_year_estimates.create!(hawl_end_on: AS_OF, wealth: 9_000, nisab: 7_000, basis: "Savings book")
+    get zakat_report_past_years_path
+    remembered = assessment.reload.known_hawl_year_dates
+    revision = assessment.hawl_dates_revision
+    ZakatAssessment.any_instance.expects(:update_columns).raises(ActiveRecord::StatementInvalid, "remembered date update failed")
+
+    assert_raises(ActiveRecord::StatementInvalid) do
+      patch zakat_report_hawl_path, params: { zakat_assessment: { hawl_due_date: (AS_OF + 1).iso8601, hijri_offset_days: "1" } }
+    end
+    assert_equal revision, assessment.reload.hawl_dates_revision
+    assert_equal remembered, assessment.known_hawl_year_dates
+    assert_equal AS_OF, payment.reload.hawl_end_on
+    assert_equal AS_OF, estimate.reload.hawl_end_on
   end
 
   test "a mistyped year is refused instead of breaking the report" do

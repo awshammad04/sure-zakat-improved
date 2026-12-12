@@ -254,24 +254,36 @@ ending in the last few days is fetched again after 12 hours) and stored under
 their own `<source>:series` key, apart from single-date answers, so a series
 can never relabel an estimated weekend quote as exact.
 
-**Years.** The Hawl completes on the Hijri anniversary of its start, then on
-each later anniversary. The report date belongs to the year that completes on
-or after it: before that day the result is **Hawl in progress**; on it the
-amount can be due; after the most recent completed anniversary the figure is
-an estimate for the later date and the report offers **View that date**. Sure
-never infers when Zakat was paid.
+**Years.** The report, chart and Past Years use the same sequence of
+anniversaries, calculated from the day wealth first reached Nisab in that
+chain. Before the first completion the result is **Hawl in progress**. On an
+anniversary the amount can be due. After a completion, the report shows an
+estimate for the later date and offers **View that date** for the completed
+year. If a correction delays a completion, the report shows that year as in
+progress from its originally calculated date until the corrected day.
 
-**Corrections.** The Hawl's dates come from the records; the Hawl card has
-no button to change them. The only Hawl inputs are the local Hijri
-correction and an optional corrected completion date, reached only from a
-result that asks to review the Hawl, and kept with the Hawl year they
-correct: if later records move the start, the calculated date applies again.
-A corrected completion date is that year's end everywhere: the report, the
-chart and **Review past years**, where the year first appears on the
-corrected day (corrected from 4 to 5 December, it is a past year from 5
-December). Payments already recorded for the year move with it, and back if
-the correction is removed; a payment whose year is not listed on the report
-date is still shown, under *Payments for a year not listed now*.
+**Corrections.** **Review Hawl dates** in the report result opens the local
+Hijri setting and the optional completion-date correction. Each annual cycle
+has its own correction, keyed
+to its original Nisab crossing and its position in that chain. If later
+records establish a different crossing, the new chain uses its own dates.
+A corrected completion ends its year and starts the following year, whose
+calculated anniversary remains anchored to the original crossing. **Review
+past years** first lists a year on its effective completion date.
+
+Sure calculates the nth anniversary directly from the Hijri month and day
+of the original Nisab crossing. This keeps a local sighting correction
+specific to the year it corrects. It also preserves the original day when a
+later month is long enough to include it again. For example, an anniversary
+on the 30th falls on the 29th in a shorter month. Using that shortened date
+as the next anchor would move later anniversaries to the 29th as well.
+
+Saving or removing a correction moves the year's payments, remembered dates
+and any manual estimate in the same transaction. If a destination date is
+already associated with another year, a payment or an estimate, the correction
+is declined so the records stay with their years. Payments beyond an earlier
+report date are shown under *Payments for a year not listed now*.
+Sure records payments when users confirm them.
 
 **Bank interest and the Hawl.** The day-by-day series counts only the
 owner's eligible cash: their share less the bank interest entered for the

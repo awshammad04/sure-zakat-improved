@@ -77,12 +77,17 @@ en:
         zakat_assessment:
           out_of_range: must be between 1900 and 2100
           attributes:
+            base:
+              hawl_dates_changed: The Hawl dates changed. Reopen the form to review the current dates.
             as_of_date:
               in_future: can't be in the future
             hawl_start_date:
               after_as_of: must be on or before the assessment date
             hawl_due_date:
               not_after_start: must be after the Hawl start
+              not_before_next: must be before the following year's completion
+              cycle_unavailable: can only be corrected when the records establish the Hawl year
+              year_occupied: is already associated with another year, payment, or estimate
             hawl_restart_date:
               not_after_start: must be after the Hawl start
               after_as_of: must be on or before the assessment date

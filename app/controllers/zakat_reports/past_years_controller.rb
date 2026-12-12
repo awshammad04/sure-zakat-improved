@@ -17,12 +17,16 @@ class ZakatReports::PastYearsController < ApplicationController
 
   def index
     @evaluation = zakat_evaluation
-    @payments = @assessment.payments.order(:paid_on).group_by(&:hawl_end_on)
-    @years = @assessment.past_years_for_review(@evaluation, payment_dates: @payments.keys)
+    revision = @assessment.hawl_dates_revision
+    estimates = @assessment.with_lock do
+      @evaluation = @assessment.evaluation if revision != @assessment.hawl_dates_revision
+      @payments = @assessment.payments.order(:paid_on).group_by(&:hawl_end_on)
+      @years = @assessment.past_years_for_review(@evaluation, payment_dates: @payments.keys)
+      @assessment.past_year_estimates.where(hawl_end_on: ..@evaluation.as_of).order(hawl_end_on: :desc).to_a
+    end
     @history_unverified = @evaluation.unverified_history_through?(@evaluation.as_of)
     ZakatRatesJob.perform_later(@assessment) if @evaluation.missing_quotes.any?
 
-    estimates = @assessment.past_year_estimates.order(hawl_end_on: :desc).to_a
     record_ends = @years.map(&:end_on)
     year_estimates = estimates.select { |estimate| record_ends.include?(estimate.hawl_end_on) }.index_by(&:hawl_end_on)
     @entries = (@years.map { |year| Entry.new(end_on: year.end_on, year: year, estimate: year_estimates[year.end_on]) } +

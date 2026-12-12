@@ -110,6 +110,7 @@
       </p>
       <%= styled_form_with model: @estimate, url: zakat_report_past_year_estimates_path, method: :post, class: "space-y-3",
                            data: { testid: "zakat-estimate-form" } do |f| %>
+        <%= hidden_field_tag "zakat_past_year[hawl_dates_revision]", @assessment.hawl_dates_revision, id: nil %>
         <div class="grid gap-3 @md:grid-cols-2">
           <%= f.date_field :hawl_end_on, label: t(".estimate_end"), max: @assessment.as_of_date.iso8601, required: true %>
           <%= f.number_field :wealth, label: t(".estimate_wealth"), min: 0, step: "any", inputmode: "decimal", required: true %>

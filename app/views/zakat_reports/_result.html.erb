@@ -46,13 +46,18 @@
               <%= button_to t("zakat_reports.conditions.view_due_date"), zakat_report_date_path, method: :patch,
                             params: { "zakat_assessment[as_of_date]" => result.hawl.due_date.iso8601 },
                             form: { class: "inline" }, class: "text-link underline font-medium" %>
-            <% elsif condition.to_s.start_with?("hawl_") %>
-              <%= link_to t("zakat_reports.conditions.review_hawl"), edit_zakat_report_hawl_path, class: "text-link underline font-medium", data: { turbo_frame: "drawer", turbo_prefetch: false } %>
             <% end %>
           </span>
         </li>
       <% end %>
     </ul>
+  <% end %>
+
+  <% if evaluation.hawl_info || result.conditions.intersect?(%i[hawl_unknown hawl_needs_confirmation]) %>
+    <div>
+      <%= render DS::Link.new(text: t("zakat_reports.result.review_hawl"), href: edit_zakat_report_hawl_path,
+                              frame: "drawer", data: { turbo_prefetch: false }) %>
+    </div>
   <% end %>
 
   <% if result.verdict == :review_needed %>

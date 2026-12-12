@@ -50,7 +50,13 @@ class ZakatAssessment::Evaluation
 
   # start: the day the records first show the money at Nisab (this cycle);
   # cycle_start/due: the Hawl year the report date belongs to.
-  HawlInfo = Data.define(:start, :start_kind, :cycle_start, :due, :calculated_due, :corrected)
+  HawlInfo = Data.define(:cycle, :start_kind) do
+    def start = cycle.chain_start
+    def cycle_start = cycle.start
+    def due = cycle.due
+    def calculated_due = cycle.calculated_due
+    def corrected = cycle.corrected_due.present?
+  end
 
   # One day of the records the Hawl was read from, in JOD: the user's share
   # of cash and stock held for sale, the debts due by that day (each from its
@@ -104,18 +110,11 @@ class ZakatAssessment::Evaluation
   # completed before a later depletion are kept.
   def past_years
     @past_years ||= hawl_chains.flat_map do |start, zero_on|
-      years = []
-      year_start = start
-      (1..10).each do |count|
-        # A completion date the user corrected for this year (local moon
-        # sighting) is the year's end here too, as in the report and chart.
-        end_on = assessment.corrected_hawl_due_date(year_start) || assessment.hijri_anniversary(start, count)
-        break if end_on.nil? || end_on > as_of || (zero_on && end_on >= zero_on)
+      hawl_cycles(start, zero_on).filter_map do |cycle|
+        next if cycle.due > as_of
 
-        years << past_year(year_start, end_on, chain_start: start, opening_unknown: count == 1 && opening_unknown?(start))
-        year_start = end_on
+        past_year(cycle.start, cycle.due, chain_start: start, opening_unknown: cycle.number == 1 && opening_unknown?(start))
       end
-      years
     end.sort_by(&:end_on).reverse
   end
 
@@ -138,6 +137,10 @@ class ZakatAssessment::Evaluation
   # [start, first zero day after it (or nil)] for each Hawl chain in the
   # records. A day the records cannot value never starts or ends a chain.
   def hawl_chains
+    @hawl_chains ||= read_hawl_chains
+  end
+
+  private def read_hawl_chains
     points = hawl_series
     chains = []
     index = 0
@@ -152,6 +155,11 @@ class ZakatAssessment::Evaluation
       index += 1
     end
     chains
+  end
+
+  private def hawl_cycles(start, zero_on)
+    @hawl_cycles ||= {}
+    @hawl_cycles[[ start, zero_on ]] ||= ZakatAssessment::HawlCycle.for_chain(assessment, start, through: as_of, depleted_on: zero_on)
   end
 
   # HawlPoints for every day read for the Hawl (empty until they are read).
@@ -453,48 +461,27 @@ class ZakatAssessment::Evaluation
       # establishes a fresh start, independent of gaps in the old cycle.
       last_zero = totals.keys.reverse.find { |day| totals[day]&.zero? }
       return unknown if totals.any? { |day, total| total.nil? && (last_zero.nil? || day > last_zero) }
-      start = nil
-      totals.each do |day, total|
-        next if (last_zero && day <= last_zero) || total.zero?
+      start, zero_on = hawl_chains.last
+      return unknown unless start && zero_on.nil?
 
-        threshold = thresholds[day]
-        # Money on a day with no Nisab to compare it with: the start cannot
-        # be told, so it is not guessed.
-        return unknown if threshold.nil?
-
-        if total >= threshold
-          start = day
-          break
-        end
+      # A positive day without a Nisab before the apparent crossing could
+      # have started this chain earlier than the available records show.
+      unknown_crossing = hawl_series.any? do |point|
+        point.date < start && (last_zero.nil? || point.date > last_zero) && point.wealth.positive? && point.nisab.nil?
       end
-      return unknown if start.nil?
+      return unknown if unknown_crossing
 
-      completed = []
-      (1..6).each do |years|
-        anniversary = assessment.hijri_anniversary(start, years)
-        break if anniversary.nil? || anniversary > as_of
+      cycles = hawl_cycles(start, nil)
+      cycle = cycles.find { |year| year.due == as_of } || cycles.reverse_each.find { |year| year.shown_from <= as_of } || cycles.first
+      return unknown unless cycle
 
-        completed << anniversary
-      end
-
-      if completed.empty?
-        cycle_start = start
-        calculated = assessment.hijri_anniversary(start, 1)
-      else
-        cycle_start = completed.size > 1 ? completed[-2] : start
-        calculated = completed.last
-      end
-      corrected = assessment.corrected_hawl_due_date(cycle_start)
-      due = corrected || calculated
-      return unknown if due.nil?
-
-      @hawl_info = HawlInfo.new(start: start, start_kind: (start == first_record ? :first_record : :reached),
-                                cycle_start: cycle_start, due: due, calculated_due: calculated, corrected: corrected.present?)
+      due = cycle.due
+      @hawl_info = HawlInfo.new(cycle: cycle, start_kind: (start == first_record ? :first_record : :reached))
       status = if as_of < due then :in_progress
       elsif as_of == due then :complete
       else :past_due
       end
-      ZakatAssessment::Policy::Hawl.new(status: status, start_date: cycle_start, due_date: due)
+      ZakatAssessment::Policy::Hawl.new(status: status, start_date: cycle.start, due_date: due)
     end
 
     # Debts due by `day`: every debt due on the report date, from its own due
