@@ -238,3 +238,42 @@ The populated upgrade checks for Tasks 01 and 03 are recorded above. Tasks 04 an
 - **Lint** — RuboCop and ERB lint passed for the changed files. `git diff --check` passed.
 - **Test checkout** — The first full run exposed Windows line endings in the disposable Linux checkout's provider snapshots. The six Mercury snapshot tests passed after normalization. All 17 changed application, configuration, and test files matched the normalized test checkout by SHA-256.
 - **Full Rails suite** — `bin/rails test --seed 49029` passed with **20,467 tests, 129,815 assertions, zero failures, zero errors, and nine skips**. The run used six workers, disposable PostgreSQL, and loopback Redis. The skip count matches the previous stage.
+
+## Task 07 · Database snapshot consistency
+
+**Status** — verified and closed on 13 December 2026.
+
+**Implementation commit** — `ee1ffb3fd0b8e5cc098225119e1285e7dcdec827`.
+
+**Baseline** — Task 06 closeout at `bbab50410`.
+
+### Implementation decisions
+
+- Start a PostgreSQL Repeatable Read transaction with the request query cache disabled, then load a fresh assessment and its inputs. Balance revision proofs, cash, valuations, ownership, debts, transfers, cached rates and history all come from that snapshot. The read explicitly requests its isolation level and rejects joining a Read Committed transaction.
+- Materialize anniversary amounts, payments, and estimates before ending the Past Years snapshot. Save remembered dates afterward with a conditional update against the report dates, rate overrides and remembered dates the read used. An overlapping correction or newer reconciliation wins the write. The date and payment movement rules still apply together.
+- The current report reads its timeline and visible inputs. Past Years and the rate job calculate the anniversary amounts. Account and asset share drawers read the selected account, choice, date and cached rate under the existing balance revision proof.
+- Resolve provider configuration before the read and close the rate job's first snapshot before it calls providers. Open a fresh snapshot afterward to compare the relevant rate evidence and visible state. No migration is needed. [Snapshot boundaries](../zakat/README.md#11-architecture)
+
+### Trade-offs
+
+- Anniversary queries run inside the historical snapshot, so that transaction includes the calculation of the requested years. The main report and share drawers use narrower reads, and liability coverage is checked once per debt reader across all dates.
+- A page may show the last committed state as of its snapshot while another request commits a correction or sync. It displays a consistent set of figures and dates. Remembered-date reconciliation can be deferred to a later visit if the conditional write loses to an update.
+
+### Verification
+
+- Real PostgreSQL connections and controlled pauses proved that a commit changing cash, ownership, a property valuation, a materialized card bill, the report date and FX cannot split one evaluation across revisions. A concurrent Hawl correction also preserved the old read's payment and estimate, and the old reconciliation did not overwrite the correction. Further tests checked isolation enforcement, provider calls outside transactions, and share previews before and after materialization. [Concurrency tests](../../test/models/zakat_assessment/snapshot_concurrency_test.rb), [report requests](../../test/controllers/zakat_reports_controller_test.rb)
+- **Focused Rails suite** — 216 tests and 7,505 assertions passed with zero failures, errors, or skips. The four snapshot tests also passed independently with 31 assertions.
+- **Browser investigation** — The first browser run reached the new saved date but missed the date-save notice. The historical navigation case passed in isolation with 23 assertions. [Task 11 follow-up](#task-11-follow-up)
+- **Zakat browser suite** — `DISABLE_PARALLELIZATION=true bin/rails test test/system/zakat_report_test.rb --seed 49029` passed on rerun with four tests and 108 assertions, zero failures, errors, or skips.
+- **Lint and checkout** — RuboCop, ERB lint, and `git diff --check` passed. All 19 changed application and test files matched the normalized disposable checkout by SHA-256.
+- **Full Rails suite** — `bin/rails test --seed 49029` passed with **20,472 tests, 129,859 assertions, zero failures, zero errors, and nine skips**. The run used six workers, disposable PostgreSQL, and loopback Redis. The skip count matches Task 06.
+
+## Task 11 follow-up
+
+### Intermittent Zakat date-save notice
+
+**Status** — pending investigation.
+
+- After browsing Past Years and returning to the Zakat report, the browser test saved an earlier date through **Change date**. The report displayed the new date and asked for confirmations for that date. The assertion for **Assessment date changed.** failed on the first run. [Historical navigation browser test](../../test/system/zakat_report_test.rb#L202)
+- The first run used `DISABLE_PARALLELIZATION=true bin/rails test test/system/zakat_report_test.rb --seed 49029` and finished with four tests, 104 assertions, one failure, and zero errors or skips. The isolated case at `test/system/zakat_report_test.rb:202` passed with 23 assertions. The full Zakat browser rerun passed with four tests and 108 assertions using the original expectations.
+- The cause remains unconfirmed. Task 11 should trace notice delivery from the date drawer's Turbo response through the return to the report, while retaining the checks for the saved date and date-specific confirmations.
