@@ -210,6 +210,31 @@ The populated upgrade checks for Tasks 01 and 03 are recorded above. Tasks 04 an
 - Historical amounts can remain unavailable until balance synchronization or missing inputs resolve. Remembered dates are bounded by the existing historical lookback.
 - A usable dated quote can refine an amount that used an estimated FX series. The views show the source of the rate used.
 
-## Task 06 handoff
+## Task 06 · Background job and rate recovery
 
-Task 06 is pending its task brief. Use this stage's closed checkout as the baseline. The [Zakat guide](../zakat/README.md) describes the current rules, and the [report requests](../../test/controllers/zakat_reports_controller_test.rb), [past-year model tests](../../test/models/zakat_assessment/past_years_test.rb), [rate tests](../../test/models/zakat_assessment/rates_test.rb), and [browser tests](../../test/system/zakat_report_test.rb) cover the stage's guarantees.
+**Status** — verified and closed on 13 December 2026.
+
+**Implementation commit** — `dbcca5ede1360b2d3a55a37c83fc9cdf046865c9`.
+
+**Baseline** — the closed Historical Data Integrity stage at `756a1de5f`.
+
+### Implementation decisions
+
+- The report and Past Years share the same eligibility check and enqueue path. A direct Past Years visit can request missing series or a quote for a completed anniversary. A cache lock coalesces overlapping requests for one assessment, and the worker recomputes which work is still due before contacting a provider.
+- A failed, invalid, or older answer preserves the usable cached quote and its original retrieval time. Failed series refreshes preserve existing coverage. The existing quote table holds retry markers alongside preserved answers or series coverage, without a schema change. A legacy series marker with no matching observation can be fetched again.
+- The pages show loading before the first answer and unavailable while there is a failed fetch without usable coverage. Covered years remain calculable when an extension fails, and uncovered days stay unknown. The job broadcasts when the selected quote, chart data, or availability changes. A repeat failure or a successful check with the same quote leaves the page alone.
+- Provider diagnostics record transient failures and invalid data with the provider, date or window, and family context. The existing providers, provider order, JOD conversion, and dated manual overrides still drive the calculation. [Rate methodology](../zakat/README.md#4-currencies-quotes-and-the-jod-conversion)
+
+### Trade-offs
+
+- Transient failures can be retried after five minutes. Unsupported, invalid, and empty answers wait a day. Recovery is triggered by a later report or Past Years visit after cooldown. The worker still caps single-date work at 12 pairs and dates per run.
+- The queue lock is per assessment and expires if a job is lost. Different assessments can request the same public market data concurrently. The shared cache keeps the stored evidence, and the worker rechecks cached single-date answers before fetching.
+
+### Verification
+
+- Regression coverage exercises direct navigation, a missing anniversary quote, repeated visits while queued and during cooldown, provider failure and recovery, empty series, retained coverage, and refresh suppression when the displayed evidence stays the same. [Report requests](../../test/controllers/zakat_reports_controller_test.rb), [rate tests](../../test/models/zakat_assessment/rates_test.rb), [Hawl tests](../../test/models/zakat_assessment/debts_and_hawl_test.rb)
+- **Focused Rails suite** — 211 tests and 7,460 assertions passed with zero failures, errors, or skips. The suite includes the prior Zakat, Frankfurter, and demo regressions.
+- **Zakat browser suite** — `DISABLE_PARALLELIZATION=true bin/rails test test/system/zakat_report_test.rb --seed 49029` passed with four tests and 108 assertions, zero failures, errors, or skips.
+- **Lint** — RuboCop and ERB lint passed for the changed files. `git diff --check` passed.
+- **Test checkout** — The first full run exposed Windows line endings in the disposable Linux checkout's provider snapshots. The six Mercury snapshot tests passed after normalization. All 17 changed application, configuration, and test files matched the normalized test checkout by SHA-256.
+- **Full Rails suite** — `bin/rails test --seed 49029` passed with **20,467 tests, 129,815 assertions, zero failures, zero errors, and nine skips**. The run used six workers, disposable PostgreSQL, and loopback Redis. The skip count matches the previous stage.
