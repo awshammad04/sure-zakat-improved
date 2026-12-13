@@ -74,6 +74,10 @@ class ZakatAssessment::Nisab
     def from_gold_price_per_gram(price)
       price * GOLD_GRAMS
     end
+
+    def gold_price_per_gram(quote)
+      quote.rate / GRAMS_PER_TROY_OUNCE if quote&.usable?
+    end
   end
 
   def initialize(assessment, rates:)
@@ -87,8 +91,7 @@ class ZakatAssessment::Nisab
     end
 
     gold = rates.quote(ZakatAssessment::Rates::GOLD, on: on)
-    if gold.usable?
-      per_gram = gold.rate / GRAMS_PER_TROY_OUNCE
+    if (per_gram = self.class.gold_price_per_gram(gold))
       result(:ready, :gold_estimate, self.class.from_gold_price_per_gram(per_gram), on, gold_quote: gold, gold_price_per_gram: per_gram)
     elsif gold.pending?
       result(:pending, :gold_estimate, nil, on, gold_quote: gold)

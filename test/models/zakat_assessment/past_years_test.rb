@@ -34,6 +34,22 @@ class ZakatAssessment::PastYearsTest < ActiveSupport::TestCase
     assert_equal [ :due, BigDecimal("200") ], [ second.status, second.due ]
   end
 
+  test "the report, anniversary and saved estimate agree at a half-fils rounding boundary" do
+    with_test_publication(7_000, from: START - 10)
+    cash = cash_from_start(BigDecimal("9000.02"))
+    run_syncs(cash)
+    report = zakat_report({ cash => "all_mine" })
+    report.debt_items.create!(kind: "manual", name: "Debt", amount: 100, currency: "JOD", due_on: AS_OF)
+    confirm_debts(report)
+    estimate = report.past_year_estimates.create!(hawl_end_on: AS_OF, wealth: "9000.02", debts: 100, nisab: 7_000, basis: "Statement")
+
+    evaluation = evaluate(report)
+    assert_equal Array.new(3, BigDecimal("222.501")), [ evaluation.result.amount, evaluation.past_years.first.due, estimate.due ]
+
+    estimate.update!(debts: 10_000)
+    assert_equal [ 0, 0, :below_nisab ], [ estimate.base, estimate.due, estimate.status ]
+  end
+
   test "a year with no Nisab for its last day needs review and has no amount, never nothing due" do
     seed_series("XAU", rate: gold_per_ounce_for(7_000), from: START - 10, to: START + 3) # no gold price after that
     cash = cash_from_start

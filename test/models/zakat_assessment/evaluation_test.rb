@@ -36,6 +36,26 @@ class ZakatAssessment::EvaluationTest < ActiveSupport::TestCase
     assert_equal BigDecimal("1600"), evaluation.account_lines.find { |line| line.account == @usd }.owned
   end
 
+  test "cash evidence query count stays constant when ten accounts are selected" do
+    accounts = [ @jod, @usd ] + 8.times.map do |index|
+      zakat_account("Batch savings #{index + 1}", opening: 1_000 + index, opened_on: AS_OF - index - 1)
+    end
+    snapshots = [ 1, 10 ].map do |count|
+      assessment = zakat_report(accounts.first(count).index_with { "all_mine" }, debts: false)
+      readings = nil
+      queries = capture_sql_queries do
+        assessment.read_snapshot do |snapshot|
+          readings = ZakatAssessment::CashReader.new(snapshot).snapshot.readings
+        end
+      end
+
+      assert_equal accounts.first(count).index_with(&:balance), readings.to_h { |line| [ line.account, line.balance ] }
+      queries.grep(/FROM "(?:entries|balances|valuations)"/)
+    end
+
+    assert_equal snapshots.first.size, snapshots.last.size
+  end
+
   test "the same fixture against a gold-based estimate is an estimated Zakat, never a due one" do
     seed_gold_for_nisab(7_000)
     result = evaluate(fixture_report).result

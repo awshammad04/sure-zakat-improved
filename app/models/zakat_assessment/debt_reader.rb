@@ -23,8 +23,9 @@ class ZakatAssessment::DebtReader
     def owed = amount && share ? amount * share : nil
   end
 
-  def initialize(assessment)
+  def initialize(assessment, use_loaded_revisions: false)
     @assessment = assessment
+    @use_loaded_revisions = use_loaded_revisions
   end
 
   def lines(as_of: assessment.as_of_date)
@@ -65,7 +66,7 @@ class ZakatAssessment::DebtReader
 
     # The report date and its anniversaries share the same balance proof.
     def uncovered_account_ids
-      @uncovered_account_ids ||= liability_accounts.reject(&:balances_cover_inputs?).to_set(&:id)
+      @uncovered_account_ids ||= liability_accounts.reject { |account| account.balances_cover_inputs?(use_loaded_revisions: @use_loaded_revisions) }.to_set(&:id)
     end
 
     def card_line(account, as_of)

@@ -22,10 +22,14 @@ module Account::BalanceRevisions
     end
   end
 
-  # Fresh read: the counters change in other processes (web writes, the
-  # worker's materialization), so the in-memory copy may be behind.
-  def balances_cover_inputs?
-    inputs, materialized = self.class.where(id: id).pick(:balance_inputs_revision, :balances_materialized_revision)
+  # Use loaded revisions only for accounts read in the same snapshot as
+  # their balances. Other callers need a fresh read after concurrent writes.
+  def balances_cover_inputs?(use_loaded_revisions: false)
+    inputs, materialized = if use_loaded_revisions
+      [ balance_inputs_revision, balances_materialized_revision ]
+    else
+      self.class.where(id: id).pick(:balance_inputs_revision, :balances_materialized_revision)
+    end
     inputs.present? && materialized.to_i >= inputs.to_i
   end
 

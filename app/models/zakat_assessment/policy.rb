@@ -19,6 +19,11 @@
 class ZakatAssessment::Policy
   RATE = BigDecimal("0.025")
   CURRENCY = "JOD".freeze
+  ZERO = BigDecimal("0")
+
+  def self.base_for(wealth, debts)
+    [ wealth - debts, ZERO ].max if wealth && debts
+  end
 
   def self.amount_for(base)
     (base * RATE).round(Money::Currency.new(CURRENCY).default_precision, BigDecimal::ROUND_HALF_UP)
@@ -88,9 +93,7 @@ class ZakatAssessment::Policy
     end
 
     def base
-      return nil if input.cash_total.nil? || input.debt_total.nil?
-
-      [ input.cash_total - input.debt_total, BigDecimal("0") ].max
+      self.class.base_for(input.cash_total, input.debt_total)
     end
 
     # :above for a strictly greater base, :at for an equal one (equality

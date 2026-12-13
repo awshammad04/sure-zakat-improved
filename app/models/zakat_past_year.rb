@@ -14,7 +14,7 @@ class ZakatPastYear < ApplicationRecord
   validate :hawl_end_on_in_range
 
   def base
-    [ wealth - debts, BigDecimal("0") ].max
+    ZakatAssessment::Policy.base_for(wealth, debts)
   end
 
   # Its calculation state: always an estimate, below Nisab, or open for
@@ -29,7 +29,7 @@ class ZakatPastYear < ApplicationRecord
   def due
     return nil if nisab.nil?
 
-    base >= nisab ? (base * ZakatAssessment::Policy::RATE).round(3) : BigDecimal("0")
+    base >= nisab ? ZakatAssessment::Policy.amount_for(base) : ZakatAssessment::Policy::ZERO
   end
 
   private
