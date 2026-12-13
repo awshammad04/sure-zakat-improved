@@ -24,7 +24,7 @@ The selected-date report verified each account’s balance and eligibility, whil
 - Balance revisions prove whether the account’s materialized history covers its writes. While a write remains uncovered, the affected account’s history is treated conservatively until sync. The UI may temporarily leave a past-year amount unavailable.
 - The persistence contains start and completion dates. It is populated as identifiable years are viewed. Existing payments can identify years before a first verified visit, and the page warns when the available records cannot establish the full list.
 - The existing historical lookback bounds the remembered-date fallback. The read path still has per-account checks, and Past Years adds a locked read to reconcile the saved dates.
-- **Task 03 must integrate with the new Hawl year persistence mechanism.** Use `known_hawl_year_dates` and the existing year-move behavior when changing completion dates or year identity. Verify that remembered dates, payments, and manual estimates stay associated through corrections, temporary gaps, and recovery.
+- **Resolved in Task 03.** The cycle-correction flow integrates `known_hawl_year_dates` with the existing year-move behavior. Task 03 verified that remembered dates, payments, and manual estimates stay associated through corrections, temporary gaps, and recovery.
 
 ### Migration and populated upgrade
 
@@ -148,6 +148,8 @@ The upgraded application read the existing correction and kept both paid years v
 
 **Implementation commit** — `2edcf390c9571a3cffcb627305c2254ac6cb09d0`.
 
+**Release verification commit** — `ae21eb38761b5c132e591fc5bb7e0a59f2cd1d6c`.
+
 ### Implementation decisions
 
 - [PastYearReview](../../app/models/zakat_assessment/past_year_review.rb) uses the recorded calculation when it supplies an amount, including zero below Nisab. A saved estimate supplies the calculation while the records leave the amount open.
@@ -163,3 +165,51 @@ The upgraded application read the existing correction and kept both paid years v
 - **Lint and checkout** — RuboCop, ERB lint, and `git diff --check` passed. The eight changed application, configuration, and test files matched the tested checkout after normalizing line endings.
 - **Closeout precedence rerun** — both request tests passed with 50 assertions. A saved estimate supplied the unavailable amount, and a verified zero took precedence over the saved estimate.
 - **Full release verification** — `bin/rails test --seed 49029` passed with **20,460 tests, 129,719 assertions, zero failures, zero errors, and nine skips**. The suite ran with four workers, a fresh disposable PostgreSQL test database, and loopback Redis. All 126 fresh Redis health checks passed.
+
+## Task 05 · Open the completed Hawl year in Past Years
+
+**Status** — verified and closed on 13 December 2026.
+
+**Implementation commit** — `5aed147eeb836aac60e5360c5653995571fa5d0a`.
+
+### Implementation decisions
+
+- **View that date** in the report result and **View the Hawl date** in the calculation details open the existing Past Years view with the effective completion date in `year`. The existing view evaluates the selected year on its anniversary and uses the year picker for other historical dates.
+- **Back to Zakat** returns to the saved report with the original date, coverage confirmation, and debt confirmation. **Change date** in the report header opens the form that explicitly saves a different report date. Confirmations stay scoped to the date they were given for. [Report navigation](../zakat/README.md#6-hijri-calendar-and-the-hawl)
+
+### Verification
+
+- **Before the change** — the request regression found no link to the corrected year in Past Years. Clicking the shortcut in the browser returned to the main report instead of opening the historical detail.
+- **Focused Rails suite** — 205 tests and 7,394 assertions passed with zero failures, errors, or skips, including the existing Zakat, Hawl correction, historical FX, estimate precedence, Frankfurter, and demo regressions. The new request case opens a corrected completion date, checks the anniversary's amount against the later report's different FX amount, and verifies the saved date and confirmation fields on return.
+- **Zakat browser suite** — `DISABLE_PARALLELIZATION=true bin/rails test test/system/zakat_report_test.rb --seed 49029` passed with four tests and 108 assertions, zero failures, errors, or skips. The new case follows the completion link, picks an earlier year, uses browser Back, and returns to the saved report with its confirmations. Saving through the explicit date drawer then changes the report date and asks for confirmations for the new date.
+- **Lint** — RuboCop, ERB lint, and `git diff --check` passed for the changed files.
+
+### Browser investigation
+
+- The initial browser command also loaded unrelated system tests. The sync-cancellation case failed on the same missing flash notice when rerun by itself on Task 04 (`ae21eb387`) and Task 05. The baseline Rails log shows the cancellation redirecting to Accounts.
+- The first direct Zakat rerun passed the new navigation case. The existing account and property case timed out while waiting for the dashboard heading during sign-in. The screenshot showed the signed-in dashboard by the time it was captured. All four cases passed after the full suite finished in a fresh test database, using their original assertions and waits.
+
+## Historical Data Integrity stage
+
+**Status** — Tasks 01–05 verified and closed on 13 December 2026.
+
+**Full release verification** — `bin/rails test --seed 49029` passed with **20,461 tests, 129,748 assertions, zero failures, zero errors, and nine skips**. The skip count matches Task 04. The run used four workers, a fresh disposable PostgreSQL test database, and loopback Redis. All 220 fresh Redis health checks passed. The 34 application, configuration, database, and test files changed since `hackathon-baseline` matched the tested snapshot after line-ending normalization.
+
+| Task | Behavior carried forward |
+| --- | --- |
+| 01 · Historical balance verification | Unproven balances and transfer gaps stay unknown. Remembered Hawl years and their payments stay visible while the records recover. |
+| 02 · Dated FX | The report, chart and Past Years use a shared resolver with the same date rules and provenance. |
+| 03 · Hawl cycles | Anniversaries use the original Nisab crossing. A correction applies to one cycle and moves its payments, estimate and remembered dates atomically. |
+| 04 · Historical estimate precedence | A verified recorded amount, including zero, takes priority. A saved manual estimate fills an unavailable amount and keeps its documented basis and payment history. |
+| 05 · Historical navigation | Completion-date links open the selected year in Past Years. The saved report and its date-specific confirmations are preserved until the user explicitly changes the date. |
+
+The populated upgrade checks for Tasks 01 and 03 are recorded above. Tasks 04 and 05 require no schema changes.
+
+### Remaining concerns
+
+- Historical amounts can remain unavailable until balance synchronization or missing inputs resolve. Remembered dates are bounded by the existing historical lookback.
+- A usable dated quote can refine an amount that used an estimated FX series. The views show the source of the rate used.
+
+## Task 06 handoff
+
+Task 06 is pending its task brief. Use this stage's closed checkout as the baseline. The [Zakat guide](../zakat/README.md) describes the current rules, and the [report requests](../../test/controllers/zakat_reports_controller_test.rb), [past-year model tests](../../test/models/zakat_assessment/past_years_test.rb), [rate tests](../../test/models/zakat_assessment/rates_test.rb), and [browser tests](../../test/system/zakat_report_test.rb) cover the stage's guarantees.
