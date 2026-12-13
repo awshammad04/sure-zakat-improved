@@ -346,6 +346,44 @@ Both ten-account paths saved 65 SQL queries and about 20 ms of median SQL time. 
 - The cumulative checkout passed **20,474 Rails tests and 129,874 assertions**, with zero failures, zero errors, and nine skips. The 218 focused tests, four Zakat browser tests, RuboCop, and `git diff --check` also passed. All 51 changed application, configuration, database, and test files since `hackathon-baseline` matched the validated Linux checkout after line-ending normalization.
 - Regressions cover rate backoff and recovery, concurrent financial and Hawl date writes, and cash-evidence query scaling and JOD rounding. Tasks 06–08 require no migration. The two schema changes since `hackathon-baseline` and their populated-upgrade results are recorded under Tasks 01 and 03.
 
+## Task 09 · Historical debt and payment semantics
+
+**Status** — verified and closed.
+
+**Implementation commit** — `f91176e14188b9aec867cae9f89d6b99cebff066`, based on Task 08 closeout `1b6726ba6`.
+
+### Product decisions
+
+- Past Years explicitly states that payments and remaining amounts use **today as an inclusive payment cutoff**, independently of the saved report date and anniversary. Later payments can settle an earlier year's obligation. The year picker, selected year, manual-estimate years and unmatched payments share that cutoff. Rows after the cutoff are retained, not deleted.
+- A manual debt continues to apply from its due date onward. Editing it recalculates affected historical assessments. The edit drawer and removal confirmation now explain that removing it also removes its past deductions and can increase Zakat due; it does not record repayment. Saved Zakat payments, estimates and their documented bases, account entries and balances remain intact. No repayment history is inferred or introduced.
+- Both Hawl charts now explicitly show **wealth before debts**, the existing evidence used to establish the Hawl. Report-date debt amounts and exchange rates are no longer projected backward into that series. Each report and anniversary still deducts debts due and unpaid on its own date at its own rates. The chart, readout, legend, accessible description and table use the same meaning.
+- Historical debt totals now follow the report's existing completeness rule: an unresolved debt or missing debt conversion leaves the total and eligible base unavailable. Individual known deductions remain visible. The calculation continues to withhold Zakat due while evidence is incomplete; a partial sum is no longer displayed as the complete debt total.
+
+### Architecture and preservation
+
+- The cutoff is part of the existing in-memory Past Years snapshot. Filtering payments happens inside the same Repeatable Read transaction as anniversary calculations and saved estimates. Remembered-date reconciliation remains a conditional write after the snapshot.
+- Report and anniversary debt totals share one completeness-and-sum calculation. Existing debt readers, dated conversion, non-negative Policy base, Nisab comparison, estimate precedence and half-up JOD rounding remain the calculation paths.
+- The daily series carries wealth and Nisab, with unknown days retained as gaps. Removing the illustrative debt projection avoids reconstructing card statements or fetching debt rates for every historical day. Batched cash evidence, balance revisions, dated ownership, transfer-gap handling, Hawl cycles, correction locks and background rate recovery remain in place.
+- Both charts reuse one `DS::Table` partial and comparison formatter. No design-system styles, dependency changes, migrations or new persisted models are needed.
+
+### Verification
+
+- **Task 08 reproduction** — the four new request scenarios failed on the unchanged Task 08 application, with no errors or skips. The foreign-currency case showed 8,756.000 JOD on the old chart while anniversary wealth was 8,836.000 JOD: it had projected the later report's 80.000 JOD debt conversion into the earlier year instead of distinguishing wealth from the anniversary's 70.900 JOD deduction.
+- **Affected scenarios** — coverage includes payments before, on and after the report date, the inclusive cutoff and retention of later-dated rows, manual-estimate and unmatched-payment years, debt removal with saved payments and estimates, a bill paid after its anniversary, dated foreign-currency deductions, debts exceeding wealth, and unresolved or unconvertible debts. Existing unknown-balance, transfer-gap, concurrency, correction, rate-recovery, query-scaling and rounding regressions remain in the focused suite.
+- **Focused Rails suite** — 224 tests and 7,613 assertions passed with zero failures, errors or skips, including the Task 01–08 regressions.
+- **Lint and checkout** — RuboCop passed for eight Ruby files and ERB lint passed for five templates. Biome lint passed for all 169 JavaScript files; the changed chart controller passed the format check. `git diff --check` passed. All 15 Task 09 application, locale and test files, and all 56 cumulative application, configuration, schema and test files since `hackathon-baseline`, matched the disposable Linux checkout by SHA-256 after line-ending normalization.
+- **Zakat browser suite** — `DISABLE_PARALLELIZATION=true bin/rails test test/system/zakat_report_test.rb --seed 49029` passed with four tests and 110 assertions, zero failures, errors or skips. The cutoff remains visible through year-picker navigation, and the chart readout identifies wealth before debts.
+- **Security analysis** — `bin/brakeman --no-pager` passed with zero errors and zero security warnings; the eight existing ignored warnings were unchanged.
+- **Test environment** — release verification uses a disposable Git export with `core.autocrlf=false`. Windows newline conversion in the earlier export caused unrelated provider snapshot and generator-template comparisons to fail. Re-exporting preserves the repository's original fixture bytes, including intentionally encoded CSV fixtures, without changing repository files. Concurrent validation was stopped after resource pressure; the final release run runs alone against disposable PostgreSQL and loopback Redis.
+- **Full Rails suite** — `bin/rails test --seed 49029` passed with **20,480 tests, 129,969 assertions, zero failures, zero errors and nine skips**. The final run used six workers, disposable PostgreSQL and loopback Redis. The skip count matches Task 08.
+
+### Trade-offs and remaining concerns
+
+- Past Years shows payment settlement through today, not payment status frozen at the saved report date. Its amount due remains the live calculation for the anniversary from the currently available evidence.
+- Manual debts still have no settlement timeline. Removing a repaid manual debt can change earlier assessments; the product now explains that consequence instead of silently treating removal as a dated repayment.
+- Charts explain the Hawl's pre-debt wealth evidence, not daily historical debt balances or daily Zakat due. Actual anniversary deductions and any missing debt evidence remain in the year's calculation.
+- The existing Task 11 date-save notice investigation remains separate and unchanged.
+
 ## Task 11 follow-up
 
 ### Intermittent Zakat date-save notice
