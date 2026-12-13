@@ -582,6 +582,38 @@ class ZakatReportsControllerTest < ActionDispatch::IntegrationTest
                  chart["markers"].map { |marker| marker.values_at("kind", "label", "when") }
   end
 
+  test "completion-date links open the corrected historical year and preserve the saved report and confirmations" do
+    report_on = AS_OF + 3
+    completion = AS_OF + 1
+    seed_quote("USD", on: report_on, rate: "0.75")
+    seed_gold_for_nisab(7_000, on: report_on, series: false)
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" }, as_of: report_on)
+    correct_hawl_date(completion)
+
+    fields = %w[as_of_date coverage_confirmed_on coverage_confirmed_account_ids debts_confirmed_on debts_confirmed_fingerprint]
+    saved_report = assessment.reload.attributes.slice(*fields)
+    assert_equal [ report_on, report_on ], saved_report.values_at("coverage_confirmed_on", "debts_confirmed_on")
+    historical_path = zakat_report_past_years_path(year: completion.iso8601)
+
+    get zakat_report_path
+    assert_select "#zakat-result a[href=?]:not([data-turbo-method])", historical_path, text: "View that date"
+    assert_select "#zakat-details a[href=?]:not([data-turbo-method])", historical_path, text: "View the Hawl date"
+    assert_select "form[action=?]", zakat_report_date_path, count: 0
+    assert_select "[data-testid='zakat-amount']", text: /225\.000 JOD/
+
+    get historical_path
+    assert_select "[data-testid='zakat-year-option'][aria-current=true][href=?]", historical_path
+    assert_select "[data-testid='zakat-year-panel'] h3", text: "Hawl year ending 5 December 2026"
+    assert_select "[data-testid='zakat-past-year-due']", text: /220\.900 JOD/
+    assert_select "a[href=?]", zakat_report_path, text: "Back to Zakat"
+    assert_equal saved_report, assessment.reload.attributes.slice(*fields)
+
+    get zakat_report_path
+    assert_select "[data-testid='zakat-as-of']", text: /7 December 2026/
+    assert_select "[data-testid='zakat-amount']", text: /225\.000 JOD/
+    assert_equal saved_report, assessment.reload.attributes.slice(*fields)
+  end
+
   test "the user cannot set their own Nisab: no threshold page, and the card offers no way to change it" do
     zakat_report({ @cash => "all_mine", @usd => "all_mine" })
     get zakat_report_path

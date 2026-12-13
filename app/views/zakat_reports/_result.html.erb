@@ -43,9 +43,8 @@
           <span>
             <%= zakat_condition_text(condition, evaluation) %>
             <% if condition == :hawl_past_due %>
-              <%= button_to t("zakat_reports.conditions.view_due_date"), zakat_report_date_path, method: :patch,
-                            params: { "zakat_assessment[as_of_date]" => result.hawl.due_date.iso8601 },
-                            form: { class: "inline" }, class: "text-link underline font-medium" %>
+              <%= render DS::Link.new(text: t("zakat_reports.conditions.view_due_date"), variant: :default, class: "font-medium",
+                                      href: zakat_report_past_years_path(year: result.hawl.due_date.iso8601)) %>
             <% end %>
           </span>
         </li>

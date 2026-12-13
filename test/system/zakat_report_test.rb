@@ -198,4 +198,54 @@ class ZakatReportTest < ApplicationSystemTestCase
     assert_no_selector "[data-testid=zakat-new-accounts]", text: "Cash at home"
     assert zakat_user.family.accounts.find_by!(name: "Cash at home").manual?
   end
+
+  test "browsing historical Hawl years leaves confirmations in place until the report date is explicitly changed" do
+    report_on = Date.current
+    start = report_on - 800
+    with_test_publication(7_000, from: start, to: report_on)
+    savings = zakat_account("Long-term savings", opening: 9_000, opened_on: start)
+    assessment = zakat_report({ savings => "all_mine", @cash => { included: false }, @usd => { included: false } }, as_of: report_on)
+    assessment.account_choices.create!(account: @land, included: false, purpose: "personal")
+    first_due = assessment.hijri_anniversary(start)
+    second_due = assessment.hijri_anniversary(start, 2)
+    earlier_path = zakat_report_past_years_path(year: first_due.iso8601)
+    completion_path = zakat_report_past_years_path(year: second_due.iso8601)
+    fields = %w[as_of_date coverage_confirmed_on coverage_confirmed_account_ids debts_confirmed_on debts_confirmed_fingerprint]
+    saved_report = assessment.reload.attributes.slice(*fields)
+    assert_equal [ report_on, report_on ], saved_report.values_at("coverage_confirmed_on", "debts_confirmed_on")
+
+    visit zakat_report_path
+    within("[data-testid=zakat-result]") { click_on "View that date" }
+    assert_current_path completion_path
+    assert_selector "#year-#{second_due.iso8601}"
+
+    within "[data-testid=zakat-year-switcher]" do
+      find("a[href='#{earlier_path}']").click
+    end
+    assert_current_path earlier_path
+    assert_selector "#year-#{first_due.iso8601}"
+    assert_equal saved_report, assessment.reload.attributes.slice(*fields)
+
+    go_back
+    assert_current_path completion_path
+    assert_selector "#year-#{second_due.iso8601}"
+    click_on "Back to Zakat"
+    assert_current_path zakat_report_path
+    assert_selector "[data-testid=zakat-as-of]", text: report_on.strftime("%-d %B %Y")
+    assert_no_selector "html[data-turbo-preview], html[aria-busy=true]", visible: :all
+    assert_equal saved_report, assessment.reload.attributes.slice(*fields)
+
+    click_on "Change date"
+    within "[data-testid=zakat-date-form]" do
+      assert_field "Date", with: report_on.iso8601
+      fill_in "Date", with: first_due
+      assert_field "Date", with: first_due.iso8601
+      click_on "Save date"
+    end
+    assert_text "Assessment date changed."
+    assert_selector "[data-testid=zakat-as-of]", text: first_due.strftime("%-d %B %Y")
+    assert_equal first_due, assessment.reload.as_of_date
+    refute assessment.coverage_confirmed?
+    refute assessment.debts_confirmed?(saved_report.fetch("debts_confirmed_fingerprint"))
+  end
 end

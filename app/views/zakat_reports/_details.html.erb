@@ -69,8 +69,8 @@
           </p>
           <p class="text-xs text-secondary"><%= t(hawl.due_date < as_of ? ".dates.differ_past" : ".dates.differ_ahead", hawl: zakat_short_date(hawl.due_date), report: zakat_short_date(as_of)) %></p>
           <% if hawl.due_date < as_of %>
-            <%= render DS::Button.new(text: t(".dates.view_hawl_date"), variant: :secondary, size: :sm, href: zakat_report_date_path, method: :patch,
-                                      params: { "zakat_assessment[as_of_date]" => hawl.due_date.iso8601 }, form: { class: "inline" }) %>
+            <%= render DS::Link.new(text: t(".dates.view_hawl_date"), variant: :secondary, size: :sm,
+                                    href: zakat_report_past_years_path(year: hawl.due_date.iso8601)) %>
           <% end %>
         <% end %>
       </div>

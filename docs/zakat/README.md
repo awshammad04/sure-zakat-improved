@@ -258,9 +258,12 @@ can never relabel an estimated weekend quote as exact.
 anniversaries, calculated from the day wealth first reached Nisab in that
 chain. Before the first completion the result is **Hawl in progress**. On an
 anniversary the amount can be due. After a completion, the report shows an
-estimate for the later date and offers **View that date** for the completed
-year. If a correction delays a completion, the report shows that year as in
-progress from its originally calculated date until the corrected day.
+estimate for the later date and **View that date** opens the completed year
+in Past Years. **Back to Zakat** returns to the saved report with its date
+and confirmations intact. A different report date is saved through **Change
+date** in the report header. If a correction delays a completion, the report
+shows that year as in progress from its originally calculated date until the
+corrected day.
 
 **Corrections.** **Review Hawl dates** in the report result opens the local
 Hijri setting and the optional completion-date correction. Each annual cycle
@@ -633,10 +636,10 @@ greater, **At Nisab** when equal (equality meets it), **Below Nisab**, or
 arithmetic in a short table: each counted category, eligible debts
 deducted, **Eligible wealth** and the Zakat at 2.5% (or why there is none:
 below Nisab, not due before the Hawl completes, or not worked out yet). The
-report date sits beside it; when the Hawl completes on another day, that
-date is labelled too, with one sentence on why the figures for the two
-dates can differ and a button to view the Hawl's date. When something is
-missing, **What's missing** names each input with its fix. Each account,
+report date sits beside it. A separate Hawl date is labelled with an
+explanation of why the figures can differ. For a completed year, **View the
+Hawl date** opens its calculation in Past Years. When something is missing,
+**What's missing** names each input with its fix. Each account,
 asset and debt in or out, the dated rates, how the Nisab was set, the Hijri
 convention, the rules and their sources are behind **See inputs and
 sources**.
