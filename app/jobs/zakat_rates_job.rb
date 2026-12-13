@@ -36,13 +36,14 @@ class ZakatRatesJob < ApplicationJob
     end
 
     begin
-      evaluation = assessment.evaluation
+      today = assessment.local_today
+      evaluation = assessment.evaluation(today: today)
       before = evaluation.rate_refresh_state
       single_dates = evaluation.missing_quotes.first(MAX_REQUESTS)
       series = evaluation.rate_series_to_fetch
       return if single_dates.empty? && series.empty?
 
-      family = assessment.user.family
+      family = evaluation.assessment.user.family
       source = ZakatAssessment::RateSource.default(family: family)
       target = ZakatAssessment::Rates::TARGET
       single_dates.each do |base, on|
@@ -52,7 +53,7 @@ class ZakatRatesJob < ApplicationJob
         stored = source.fetch_series(base: request.base, quote: target, from: request.from, to: request.to)
         ZakatAssessment::Rates.record_series_result(request, stored)
       end
-      changed = assessment.reload.evaluation.rate_refresh_state != before
+      changed = assessment.evaluation(today: today).rate_refresh_state != before
     ensure
       self.class.release(key, token)
     end

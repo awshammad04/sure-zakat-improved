@@ -18,6 +18,9 @@ class ZakatAssessment < ApplicationRecord
   # mistyped year is rejected instead of breaking every page.
   SUPPORTED_DATES = Date.new(1900, 1, 1)..Date.new(2100, 12, 31)
   DATE_ATTRIBUTES = %i[as_of_date hawl_start_date hawl_due_date hawl_restart_date hawl_restart_due_date].freeze
+  HAWL_DATE_FIELDS = %w[as_of_date hijri_offset_days hawl_start_date hawl_due_date hawl_due_date_corrections].freeze
+
+  PastYearsSnapshot = Data.define(:evaluation, :years, :payments, :estimates)
 
   belongs_to :user
   has_many :account_choices, class_name: "ZakatAccountChoice", dependent: :delete_all
@@ -188,8 +191,7 @@ class ZakatAssessment < ApplicationRecord
   end
 
   def hawl_dates_revision
-    fields = %w[as_of_date hijri_offset_days hawl_start_date hawl_due_date hawl_due_date_corrections]
-    Digest::SHA256.hexdigest(fields.map { |field| attribute_in_database(field) }.to_json)
+    Digest::SHA256.hexdigest(HAWL_DATE_FIELDS.map { |field| attribute_in_database(field) }.to_json)
   end
 
   # Called under the assessment lock, with the cycle as read before editing.
@@ -234,28 +236,36 @@ class ZakatAssessment < ApplicationRecord
     end
   end
 
-  def past_years_for_review(evaluation, payment_dates:)
-    years = evaluation.past_years
-    remembered = remember_hawl_year_dates(evaluation, years)
-    pending_dates = payment_dates.index_with(nil).merge(remembered)
-    pending_dates.select! do |end_on, _|
-      end_on.between?(evaluation.as_of - ZakatAssessment::Evaluation::MAX_LOOKBACK_DAYS, evaluation.as_of) &&
-        evaluation.unverified_history_through?(end_on) && years.none? { |year| year.end_on == end_on }
+  def past_years_review(today: local_today)
+    review = remembered = nil
+    evaluation(today: today) do |evaluation|
+      snapshot = evaluation.assessment
+      payments = snapshot.payments.order(:paid_on).group_by(&:hawl_end_on)
+      estimates = snapshot.past_year_estimates.where(hawl_end_on: ..evaluation.as_of).order(hawl_end_on: :desc).to_a
+      remembered = reconciled_hawl_year_dates(evaluation)
+      years = past_years_for_review(evaluation, payment_dates: payments.keys, remembered: remembered)
+      review = PastYearsSnapshot.new(evaluation: evaluation, years: years, payments: payments, estimates: estimates)
     end
 
-    # A gap at the opening can suggest a later start. Keep the known year
-    # in its place until there is enough evidence to replace it.
-    years = years.reject do |year|
-      year.reasons.include?(:opening_unknown) &&
-        pending_dates.any? { |end_on, start| start && year.start < end_on && start < year.end_on }
-    end
-    years + pending_dates.map do |end_on, start|
-      ZakatAssessment::Evaluation::PastYear.unverified(end_on: end_on, start: start)
+    remember_hawl_year_dates(review.evaluation.assessment, remembered)
+    review
+  end
+
+  def evaluation(today: local_today, include_past_years: true)
+    source_keys = ZakatAssessment::RateSource.source_keys
+    read_snapshot do |assessment|
+      evaluation = ZakatAssessment::Evaluation.new(assessment, today: today, source_keys: source_keys, include_past_years: include_past_years)
+      yield evaluation if block_given?
+      evaluation
     end
   end
 
-  def evaluation(today: local_today)
-    ZakatAssessment::Evaluation.new(self, today: today)
+  # Start with a fresh assessment as well as fresh associations. A request's
+  # query cache may already contain reads made before this snapshot.
+  def read_snapshot
+    self.class.uncached do
+      self.class.transaction(isolation: :repeatable_read) { yield self.class.find(id) }
+    end
   end
 
   # Converts a record saved before per-account choices, debts in their own
@@ -288,23 +298,48 @@ class ZakatAssessment < ApplicationRecord
         payments.exists?(hawl_end_on: new_due) || past_year_estimates.exists?(hawl_end_on: new_due)
     end
 
-    def remember_hawl_year_dates(evaluation, years)
+    def past_years_for_review(evaluation, payment_dates:, remembered:)
+      years = evaluation.past_years
+      dates = remembered.to_h { |key, value| [ Date.iso8601(key), Date.iso8601(value) ] }
+      pending_dates = payment_dates.index_with(nil).merge(dates)
+      pending_dates.select! do |end_on, _|
+        end_on.between?(evaluation.as_of - ZakatAssessment::Evaluation::MAX_LOOKBACK_DAYS, evaluation.as_of) &&
+          evaluation.unverified_history_through?(end_on) && years.none? { |year| year.end_on == end_on }
+      end
+
+      # A gap at the opening can suggest a later start. Keep the known year in
+      # its place until there is enough evidence to replace it.
+      years = years.reject do |year|
+        year.reasons.include?(:opening_unknown) &&
+          pending_dates.any? { |end_on, start| start && year.start < end_on && start < year.end_on }
+      end
+      years + pending_dates.map do |end_on, start|
+        ZakatAssessment::Evaluation::PastYear.unverified(end_on: end_on, start: start)
+      end
+    end
+
+    def reconciled_hawl_year_dates(evaluation)
       to = evaluation.as_of
       from = to - ZakatAssessment::Evaluation::MAX_LOOKBACK_DAYS
       # Store dates only. A current calculation supplies every amount.
-      verified = years.reject do |year|
+      verified = evaluation.past_years.reject do |year|
         year.reasons.include?(:records_incomplete) ||
           (year.reasons.include?(:opening_unknown) && evaluation.unverified_history_through?(year.start))
       end.to_h { |year| [ year.end_on.iso8601, year.start.iso8601 ] }
 
-      with_lock do
-        dates = known_hawl_year_dates.select do |key, _|
-          end_on = Date.iso8601(key)
-          end_on >= from && (end_on > to || evaluation.unverified_history_through?(end_on))
-        end.merge(verified)
-        update_columns(known_hawl_year_dates: dates) if dates != known_hawl_year_dates
-        dates.to_h { |key, value| [ Date.iso8601(key), Date.iso8601(value) ] }
-      end
+      evaluation.assessment.known_hawl_year_dates.select do |key, _|
+        end_on = Date.iso8601(key)
+        end_on >= from && (end_on > to || evaluation.unverified_history_through?(end_on))
+      end.merge(verified)
+    end
+
+    def remember_hawl_year_dates(snapshot, dates)
+      return if dates == snapshot.known_hawl_year_dates
+
+      # A correction or another reconciliation may have committed after the
+      # read. Write only against the dates and inputs this reader actually saw.
+      previous = snapshot.attributes.slice(*HAWL_DATE_FIELDS, "rate_overrides", "known_hawl_year_dates")
+      self.class.where(id: id).where(previous).update_all(known_hawl_year_dates: dates)
     end
 
     def clear_inapplicable_inputs

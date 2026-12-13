@@ -32,8 +32,8 @@ class ZakatAssessment::Evaluation
   # counted: held for sale and read; excluded: personal, rental or operating.
   # held is false for gold or silver the records show was not yet held on the
   # report date (it is left out, not counted as zero wealth or reviewed).
-  AssetLine = Data.define(:choice, :account, :reading, :purpose, :share, :owned, :quote, :contribution_jod, :reason, :held) do
-    def initialize(held: true, **attributes) = super
+  AssetLine = Data.define(:choice, :account, :reading, :purpose, :share, :owned, :quote, :contribution_jod, :reason, :held, :held_from) do
+    def initialize(held: true, held_from: nil, **attributes) = super
     def ok? = reason.nil?
     def counted? = ok? && ZakatAccountChoice::COUNTED_PURPOSES.include?(purpose)
     def excluded? = ok? && purpose.present? && !ZakatAccountChoice::COUNTED_PURPOSES.include?(purpose)
@@ -73,7 +73,7 @@ class ZakatAssessment::Evaluation
   ZERO = BigDecimal("0")
 
   attr_reader :assessment, :today, :account_lines, :asset_lines, :debt_lines, :nisab, :hawl, :hawl_info, :result,
-              :reasons, :data_status, :stale_accounts, :undecided_accounts
+              :reasons, :data_status, :stale_accounts, :undecided_accounts, :excluded_accounts, :past_years
 
   # A completed Hijri Hawl year read from the records, evaluated as of its
   # own anniversary: what was held and owed that day, that day's Nisab and
@@ -108,8 +108,8 @@ class ZakatAssessment::Evaluation
   # in every chain the records show: a chain starts the first day the money
   # reaches Nisab and ends only on a day it is verifiably all gone, so years
   # completed before a later depletion are kept.
-  def past_years
-    @past_years ||= hawl_chains.flat_map do |start, zero_on|
+  private def read_past_years
+    hawl_chains.flat_map do |start, zero_on|
       hawl_cycles(start, zero_on).filter_map do |cycle|
         next if cycle.due > as_of
 
@@ -183,22 +183,14 @@ class ZakatAssessment::Evaluation
     end
   end
 
-  def initialize(assessment, today:)
+  def initialize(assessment, today:, source_keys:, include_past_years:)
     @assessment = assessment
     @today = today
-    with_consistent_read { compute }
-  end
-
-  def rates
-    @rates ||= ZakatAssessment::Rates.new(assessment, today: today)
-  end
-
-  def cash_reader
-    @cash_reader ||= ZakatAssessment::CashReader.new(assessment)
-  end
-
-  def debt_reader
-    @debt_reader ||= ZakatAssessment::DebtReader.new(assessment)
+    @rates = ZakatAssessment::Rates.new(assessment, today: today, source_keys: source_keys)
+    @cash_reader = ZakatAssessment::CashReader.new(assessment)
+    @debt_reader = ZakatAssessment::DebtReader.new(assessment)
+    compute
+    @past_years = read_past_years if include_past_years
   end
 
   def as_of = assessment.as_of_date
@@ -228,7 +220,6 @@ class ZakatAssessment::Evaluation
 
   # A check timestamp alone does not change a calculation or its source.
   def rate_refresh_state
-    past_years
     [ rate_series_status, hawl_series, rates.requested_quotes.transform_values { |quote| quote.with(retrieved_at: nil) } ]
   end
 
@@ -261,11 +252,11 @@ class ZakatAssessment::Evaluation
   # Only when the user has no eligible cash account and no property or
   # vehicle at all; accounts that are all left out stay on the page so they
   # can be added back.
-  def no_accounts?
-    account_lines.empty? && undecided_accounts.empty? && asset_lines.empty? && !assessment.eligible_accounts.exists?
-  end
+  def no_accounts? = @no_accounts
 
   private
+    attr_reader :rates, :cash_reader, :debt_reader
+
     def compute
       snapshot = cash_reader.snapshot
       assets = assessment.eligible_assets.includes(:accountable).alphabetically.to_a
@@ -276,6 +267,10 @@ class ZakatAssessment::Evaluation
 
       @account_lines = snapshot.readings.map { |reading| account_line(reading) }
       @asset_lines = assets.map { |account| asset_line(account) }
+      excluded_ids = assessment.account_choices.reject(&:included?).map(&:account_id)
+      excluded = assessment.eligible_accounts.where(id: excluded_ids).index_by(&:id)
+      @excluded_accounts = excluded.values_at(*excluded_ids).compact
+      @no_accounts = account_lines.empty? && undecided_accounts.empty? && asset_lines.empty? && !assessment.eligible_accounts.exists?
       @debt_lines = debt_reader.lines.map { |line| debt_line(line) }
       @nisab = ZakatAssessment::Nisab.new(assessment, rates: rates).resolve
       @hawl = evaluate_hawl(selection_needs_review: snapshot.selection_needs_review)
@@ -378,7 +373,7 @@ class ZakatAssessment::Evaluation
       held_from = account.entries.where(entryable_type: "Valuation").minimum(:date)
       if held_from.nil? || held_from > as_of
         return AssetLine.new(choice: choice, account: account, reading: nil, purpose: choice.purpose, share: share, owned: BigDecimal("0"),
-                             quote: nil, contribution_jod: BigDecimal("0"), reason: nil, held: false)
+                             quote: nil, contribution_jod: BigDecimal("0"), reason: nil, held: false, held_from: held_from)
       end
 
       # A price the user entered counts only from its own date: a November
@@ -454,7 +449,7 @@ class ZakatAssessment::Evaluation
       currencies = contributors.filter_map do |account, choice|
         account.currency if choice && (choice.purpose.nil? || choice.counted_purpose?)
       end.uniq - [ ZakatAssessment::Rates::TARGET ]
-      @rate_series_requests = ZakatAssessment::Rates.series_requests(currencies + [ ZakatAssessment::Rates::GOLD ], from: from, to: as_of)
+      @rate_series_requests = rates.series_requests(currencies + [ ZakatAssessment::Rates::GOLD ], from: from, to: as_of)
       statuses = @rate_series_requests.map(&:status)
       @rate_series_status = %i[pending unavailable].find { |status| statuses.include?(status) } || :ready
       if @rate_series_requests.any? { |request| request.covered_through.nil? }
@@ -772,13 +767,5 @@ class ZakatAssessment::Evaluation
         nisab_estimated: nisab.estimated?,
         hawl: hawl
       )
-    end
-
-    def with_consistent_read(&block)
-      if ActiveRecord::Base.connection.transaction_open?
-        yield
-      else
-        ActiveRecord::Base.transaction(isolation: :repeatable_read, &block)
-      end
     end
 end

@@ -67,7 +67,7 @@ class ZakatAssessment::Rates
       row.quoted_on.present? && row.quoted_on <= on && (on - row.quoted_on).to_i <= MAX_QUOTE_AGE_DAYS
     end
 
-    def series_requests(bases, from:, to:)
+    def series_requests(bases, from:, to:, source_keys: ZakatAssessment::RateSource.source_keys)
       retry_key = ZakatRateQuote.retry_provider(SERIES_MARKER)
       markers = ZakatRateQuote.where(provider: [ SERIES_MARKER, retry_key ], base: bases, quote: TARGET, requested_on: from)
         .index_by { |row| [ row.base, row.provider ] }
@@ -75,7 +75,7 @@ class ZakatAssessment::Rates
       # Older workers also marked empty replies as covered. Require at least
       # one cached observation within each claimed window before using it.
       first_observations = if coverage.any?
-        providers = ZakatAssessment::RateSource.source_keys.map { |key| series_provider(key) }
+        providers = source_keys.map { |key| series_provider(key) }
         ZakatRateQuote.where(provider: providers, base: coverage.map(&:base), quote: TARGET, status: "ok",
                              requested_on: from..coverage.map(&:quoted_on).max).group(:base).minimum(:requested_on)
       else
@@ -146,6 +146,10 @@ class ZakatAssessment::Rates
 
   def requested_quotes
     @cache.slice(*@requested)
+  end
+
+  def series_requests(bases, from:, to:)
+    self.class.series_requests(bases, from: from, to: to, source_keys: @source_keys)
   end
 
   # A single date and a historical window run the same resolver against

@@ -35,6 +35,12 @@ class ZakatReports::HawlsController < ApplicationController
     if saved
       back_to_report(anchor: "zakat-hawl", notice: t(".saved"))
     else
+      if revision != @assessment.hawl_dates_revision
+        errors = @assessment.errors
+        @evaluation = @assessment.evaluation(today: Date.current, include_past_years: false)
+        @assessment = @evaluation.assessment
+        @assessment.errors.merge!(errors)
+      end
       render :edit, status: :unprocessable_entity
     end
   end

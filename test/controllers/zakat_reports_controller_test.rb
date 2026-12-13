@@ -318,6 +318,27 @@ class ZakatReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-testid='zakat-share-preview'] .text-destructive"
   end
 
+  test "share previews only convert amounts from materialized cash and asset revisions" do
+    land = zakat_asset("Land for sale", value: 10_000)
+    zakat_report({ @cash => "all_mine", @usd => "all_mine" })
+    add_entry(@usd, date: AS_OF - 1, amount: 1_000)
+    land.entries.find_by!(entryable_type: "Valuation").update!(amount: 8_000)
+
+    cash_preview = preview_zakat_report_account_path(@usd, share_basis: "amount", share_amount: "709")
+    asset_preview = preview_zakat_report_asset_path(land, share_basis: "amount", share_amount: "2000")
+    [ cash_preview, asset_preview ].each do |path|
+      get path
+      assert_response :success
+      assert_select "[data-testid='zakat-share-preview'] .text-destructive"
+    end
+
+    run_syncs(@usd, land)
+    get cash_preview
+    assert_select "[data-testid='zakat-share-preview'][data-percent='33.3333']"
+    get asset_preview
+    assert_select "[data-testid='zakat-share-preview'][data-percent='25']"
+  end
+
   test "a property's purpose and share are saved from its drawer; other people's properties are not reachable" do
     land = zakat_asset("Land for sale", value: 10_000)
     sibling = zakat_user.family.users.create!(email: "sibling2@example.com", first_name: "Sib", last_name: "Ling", role: "member",

@@ -734,6 +734,19 @@ existing reports `inputs_version = 1`. On their next read,
 | Copy (English only) | `config/locales/views/zakat_reports/en.yml`, `config/locales/models/zakat_assessment/en.yml` |
 | Demo data | `app/models/demo/zakat_generator.rb`, `lib/tasks/zakat_demo.rake` |
 
+Each calculation starts a PostgreSQL Repeatable Read snapshot and loads the
+assessment afresh inside it. Balance revisions, dated holdings and debts,
+valuation and ownership inputs, and cached rates are read there. Past Years
+also reads its payments and estimates in that snapshot. The current report
+scans the Hawl timeline and leaves anniversary calculations to Past Years and
+the rate job. Share drawers take a smaller snapshot for the chosen account,
+its balance or valuation, and its rate.
+
+Remembered Hawl dates are saved after the read with a conditional update. A
+concurrent correction or date reconciliation takes precedence over that write.
+The rate worker closes its first snapshot before asking providers and uses a
+new snapshot after the rate data is stored.
+
 The screens use Sure's Reports shell and design system (`DS::Card`,
 `DS::Dialog` drawers, `DS::Disclosure`, `DS::Link`, `DS::Button`,
 `DS::Alert`), tokens, icons, dark mode, Turbo and Stimulus. English amounts

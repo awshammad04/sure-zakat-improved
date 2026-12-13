@@ -29,8 +29,10 @@ module ZakatReportScoped
       @assessment.upgrade_legacy_inputs!
     end
 
-    def zakat_evaluation
-      @evaluation ||= @assessment.evaluation(today: Date.current)
+    def zakat_evaluation(&block)
+      @evaluation ||= @assessment.evaluation(today: Date.current, include_past_years: false, &block)
+      @assessment = @evaluation.assessment
+      @evaluation
     end
 
     def enqueue_zakat_rates

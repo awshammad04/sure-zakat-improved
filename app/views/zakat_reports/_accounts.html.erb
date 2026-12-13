@@ -3,7 +3,7 @@
     balance on the date, the user's share and what it adds in JOD, or one
     reason it cannot yet. A row opens Account details. %>
 <% as_of = @assessment.as_of_date %>
-<% excluded = @assessment.account_choices.reject(&:included?).map(&:account).select { |account| @assessment.eligible_accounts.exists?(account.id) } %>
+<% excluded = evaluation.excluded_accounts %>
 <section id="zakat-accounts" class="space-y-3 scroll-mt-20" aria-labelledby="zakat-accounts-heading">
   <div class="flex flex-wrap items-center justify-between gap-2">
     <h2 id="zakat-accounts-heading" class="text-base font-medium text-primary"><%= t(".heading") %></h2>

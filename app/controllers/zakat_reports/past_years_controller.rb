@@ -8,14 +8,12 @@ class ZakatReports::PastYearsController < ApplicationController
   include ZakatReportScoped
 
   def index
-    @evaluation = zakat_evaluation
-    revision = @assessment.hawl_dates_revision
-    estimates = @assessment.with_lock do
-      @evaluation = @assessment.evaluation if revision != @assessment.hawl_dates_revision
-      @payments = @assessment.payments.order(:paid_on).group_by(&:hawl_end_on)
-      @years = @assessment.past_years_for_review(@evaluation, payment_dates: @payments.keys)
-      @assessment.past_year_estimates.where(hawl_end_on: ..@evaluation.as_of).order(hawl_end_on: :desc).to_a
-    end
+    review = @assessment.past_years_review(today: Date.current)
+    @evaluation = review.evaluation
+    @assessment = @evaluation.assessment
+    @payments = review.payments
+    @years = review.years
+    estimates = review.estimates
     @history_unverified = @evaluation.unverified_history_through?(@evaluation.as_of)
     enqueue_zakat_rates
 

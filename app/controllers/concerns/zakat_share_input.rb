@@ -8,6 +8,20 @@ module ZakatShareInput
   Share = Data.define(:percent, :amount, :basis, :error)
 
   private
+    def load_zakat_share_value
+      source_keys = ZakatAssessment::RateSource.source_keys
+      @assessment.read_snapshot do |assessment|
+        @assessment = assessment
+        @account = yield assessment
+        @choice = assessment.account_choices.find_by(account_id: @account.id)
+        @reading = ZakatAssessment::CashReader.new(assessment).read_on(@account, assessment.as_of_date)
+        @balance = @reading.balance
+        rates = ZakatAssessment::Rates.new(assessment, today: Date.current, source_keys: source_keys)
+        @quote = rates.quote(@account.currency, on: assessment.as_of_date)
+        @base_jod = zakat_share_base_jod(@balance, @quote)
+      end
+    end
+
     # The value the share is a part of, in JOD, or nil when it is not known.
     def zakat_share_base_jod(balance, quote)
       return nil if balance.nil? || quote.nil? || !quote.usable?

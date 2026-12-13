@@ -1,6 +1,7 @@
 # Verifies Sure's materialized balances in the account's own currency.
 # Both the report date and the Hawl history use the same checks for an
-# established basis, dated activity and usable balance rows.
+# established basis, dated activity and usable balance rows. Callers supply
+# the assessment and accounts from the same database snapshot.
 class ZakatAssessment::CashReader
   ZERO = BigDecimal("0")
 
@@ -17,14 +18,12 @@ class ZakatAssessment::CashReader
   end
 
   def snapshot(as_of: assessment.as_of_date)
-    with_consistent_read do
-      accounts = selected_accounts
-      Snapshot.new(
-        readings: accounts.map { |account| read(account, as_of) },
-        selection_needs_review: accounts.size < assessment.included_account_ids.size,
-        transfer_gap: transfer_gap_days(as_of, as_of).include?(as_of)
-      )
-    end
+    accounts = selected_accounts
+    Snapshot.new(
+      readings: accounts.map { |account| read(account, as_of) },
+      selection_needs_review: accounts.size < assessment.included_account_ids.size,
+      transfer_gap: transfer_gap_days(as_of, as_of).include?(as_of)
+    )
   end
 
   # The included accounts the user may still read, in name order.
@@ -36,10 +35,12 @@ class ZakatAssessment::CashReader
       .to_a
   end
 
-  # One cash account's trusted reading on a date, included or not (for the
-  # drawer's share calculator).
+  # The share drawer may open an account that does not contribute to the
+  # report. Its calculation still requires materialized balances to be current.
   def read_on(account, as_of)
-    with_consistent_read { read(account, as_of) }
+    return incomplete(account, :balance_not_current) unless account.balances_cover_inputs?
+
+    asset?(account) ? read_asset(account, as_of) : read(account, as_of)
   end
 
   # A settled entry before the first trusted basis is evidence of earlier
@@ -240,15 +241,5 @@ class ZakatAssessment::CashReader
     def last_through(records, day, &date)
       index = records.bsearch_index { |record| (date ? date.call(record) : record) > day }
       index ? (records[index - 1] if index.positive?) : records.last
-    end
-
-    # Balances, revisions and entries are read in one snapshot, so a sync
-    # finishing mid-read cannot mix old and new figures.
-    def with_consistent_read(&block)
-      if ActiveRecord::Base.connection.transaction_open?
-        yield
-      else
-        ActiveRecord::Base.transaction(isolation: :repeatable_read, &block)
-      end
     end
 end

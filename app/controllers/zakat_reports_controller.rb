@@ -6,8 +6,9 @@ class ZakatReportsController < ApplicationController
   before_action :set_breadcrumbs, only: :show
 
   def show
-    @evaluation = zakat_evaluation
-    @unsupported_accounts = ZakatAssessment.unsupported_owned_accounts_for(Current.user).alphabetically.to_a
+    zakat_evaluation do |evaluation|
+      @unsupported_accounts = ZakatAssessment.unsupported_owned_accounts_for(evaluation.assessment.user).alphabetically.to_a
+    end
     enqueue_zakat_rates
   end
 

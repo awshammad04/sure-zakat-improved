@@ -11,11 +11,9 @@ class ZakatReports::DebtDecisionsController < ApplicationController
   before_action :set_line
 
   def edit
-    @item = item_for_line
   end
 
   def update
-    @item = item_for_line
     decision = params[:decision].to_s
     return head(:unprocessable_entity) unless DECISIONS.include?(decision)
 
@@ -41,15 +39,15 @@ class ZakatReports::DebtDecisionsController < ApplicationController
     def set_line
       account_id = params[:account_id].to_s
       due_on = Date.iso8601(params[:due_on].to_s)
-      @line = zakat_evaluation.debt_lines.find do |line|
-        line.kind != :manual && line.account&.id.to_s == account_id && line.due_on == due_on
+      zakat_evaluation do |evaluation|
+        @line = evaluation.debt_lines.find do |line|
+          line.kind != :manual && line.account&.id.to_s == account_id && line.due_on == due_on
+        end
+        raise ActiveRecord::RecordNotFound unless @line && %i[due excluded review].include?(@line.status)
+
+        @item = evaluation.assessment.debt_items.find_or_initialize_by(kind: "record", account_id: @line.account.id, due_on: @line.due_on)
       end
-      raise ActiveRecord::RecordNotFound unless @line && %i[due excluded review].include?(@line.status)
     rescue Date::Error
       raise ActiveRecord::RecordNotFound
-    end
-
-    def item_for_line
-      ZakatDebtItem.find_or_initialize_by(zakat_assessment_id: @assessment.id, kind: "record", account_id: @line.account.id, due_on: @line.due_on)
     end
 end

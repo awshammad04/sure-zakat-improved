@@ -53,7 +53,7 @@ class ZakatAssessment::DebtReader
 
     def account_lines(as_of)
       liability_accounts.filter_map do |account|
-        next pending(account, as_of) unless account.balances_cover_inputs?
+        next pending(account, as_of) if uncovered_account_ids.include?(account.id)
 
         if account.accountable.is_a?(CreditCard)
           card_line(account, as_of)
@@ -61,6 +61,11 @@ class ZakatAssessment::DebtReader
           liability_review_line(account, as_of)
         end
       end
+    end
+
+    # The report date and its anniversaries share the same balance proof.
+    def uncovered_account_ids
+      @uncovered_account_ids ||= liability_accounts.reject(&:balances_cover_inputs?).to_set(&:id)
     end
 
     def card_line(account, as_of)

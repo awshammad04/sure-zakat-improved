@@ -42,7 +42,7 @@
     <% notes << t(".purposes.#{line.purpose}") %>
   <% end %>
   <% if line.counted? && !line.held %>
-    <% held_from = account.entries.where(entryable_type: "Valuation").minimum(:date) %>
+    <% held_from = line.held_from %>
     <% notes << t(".not_held", date: held_from ? zakat_gregorian(held_from) : t(".unknown")) %>
   <% elsif line.counted? %>
     <% notes << share_note.(line.share) %>

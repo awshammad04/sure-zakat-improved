@@ -200,7 +200,8 @@ class ZakatAssessment::PastYearsTest < ActiveSupport::TestCase
     report = zakat_report({ cash => "all_mine", savings => "all_mine" })
     evaluation = evaluate(report)
 
-    assert evaluation.cash_reader.snapshot(as_of: in_transit).transfer_gap
+    reading = report.read_snapshot { |snapshot| ZakatAssessment::CashReader.new(snapshot).snapshot(as_of: in_transit) }
+    assert reading.transfer_gap
     assert_nil evaluation.hawl_series.find { |point| point.date == in_transit }.wealth
     assert_equal BigDecimal("9000"), evaluation.hawl_series.find { |point| point.date == received }.wealth
     assert_nil evaluation.hawl_info
