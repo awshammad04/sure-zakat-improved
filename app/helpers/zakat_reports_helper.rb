@@ -316,6 +316,14 @@ module ZakatReportsHelper
   # unknown. nil until the records have been read.
   HawlChart = Data.define(:data, :rows)
 
+  def zakat_hawl_chart_comparison(point, currency)
+    return t("zakat_reports.hawl_chart.table.unknown") unless point.wealth && point.nisab
+
+    gap = point.wealth - point.nisab
+    key = gap.negative? ? :below : :above
+    t("zakat_reports.hawl_chart.table.#{key}", amount: zakat_amount_text(gap.abs, currency))
+  end
+
   def zakat_hawl_chart(evaluation)
     series = evaluation.hawl_series
     return nil if series.empty?
@@ -374,7 +382,7 @@ module ZakatReportsHelper
 
   private
     def zakat_hawl_chart_point(point)
-      { d: point.date.iso8601, w: point.net&.round(3)&.to_f, b: point.debts.round(3).to_f,
+      { d: point.date.iso8601, w: point.wealth&.round(3)&.to_f,
         n: point.nisab&.round(3)&.to_f, h: zakat_hijri(point.date) }
     end
 
@@ -406,12 +414,10 @@ module ZakatReportsHelper
       "#{date.day} #{month[0, 3]} #{date.year}"
     end
 
-    # The last day of each month shown, plus the Hawl start, the report date
-    # and each day a debt starts counting: enough rows to read the chart
-    # without it.
+    # Month ends and the Hawl and report dates make the series readable
+    # without interacting with the chart.
     def zakat_hawl_chart_rows(points, info, as_of)
-      debt_days = points.each_cons(2).select { |before, after| after.debts != before.debts }.map { |pair| pair.last.date }
-      key_dates = [ info&.cycle_start, as_of, *debt_days ].compact
+      key_dates = [ info&.cycle_start, as_of ].compact
       month_ends = points.group_by { |point| [ point.date.year, point.date.month ] }.values.map(&:last)
       (month_ends + points.select { |point| key_dates.include?(point.date) }).uniq(&:date).sort_by(&:date)
     end

@@ -579,6 +579,109 @@ class ZakatReportsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "Past Years uses today's inclusive payment cutoff separately from the report and anniversary dates" do
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" })
+    [ [ AS_OF - 1, 20 ], [ AS_OF, 30 ], [ AS_OF + 1, 40 ], [ TODAY, 50 ] ].each do |paid_on, amount|
+      assessment.payments.create!(hawl_end_on: AS_OF, amount: amount, paid_on: paid_on)
+    end
+    estimate_end = HAWL_START - 10
+    assessment.past_year_estimates.create!(hawl_end_on: estimate_end, wealth: 8_000, nisab: 7_000, basis: "Savings book")
+    assessment.payments.create!(hawl_end_on: estimate_end, amount: 25, paid_on: TODAY)
+    assessment.payments.create!(hawl_end_on: AS_OF + 1, amount: 10, paid_on: TODAY, note: "Unlisted year payment")
+    saved = assessment.reload.attributes
+    payments = assessment.payments.order(:id).map(&:attributes)
+
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_response :success
+    assert_select "[data-testid='zakat-payment-cutoff']", text: /through 10 December 2026.*after the saved report date.*anniversary/
+    assert_select "[data-testid='zakat-year-panel']", text: /Paid: 140\.000 JOD.*Remaining: 80\.900 JOD/m
+    assert_select "[data-testid='zakat-year-option'][aria-current=true]", text: /Paid 140\.000 JOD/
+    assert_select "[data-testid='zakat-unmatched-payments']", text: /Unlisted year payment|10\.000 JOD/
+
+    get zakat_report_past_years_path(year: estimate_end)
+    assert_select "[data-testid='zakat-year-panel']", text: /Paid: 25\.000 JOD.*Remaining: 175\.000 JOD/m
+    assert_equal payments, assessment.payments.order(:id).map(&:attributes)
+    assert_equal saved.except("known_hawl_year_dates"), assessment.reload.attributes.except("known_hawl_year_dates")
+  end
+
+  test "manual debt removal explains historical recalculation and preserves payments estimates and financial records" do
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" })
+    debt = assessment.debt_items.create!(kind: "manual", name: "Rent owed", amount: 1_000, currency: "JOD", due_on: AS_OF)
+    confirm_debts(assessment)
+    estimate = assessment.past_year_estimates.create!(hawl_end_on: AS_OF, wealth: 8_000, nisab: 7_000, basis: "Original statement")
+    payment = assessment.payments.create!(hawl_end_on: AS_OF, amount: 50, paid_on: TODAY)
+    saved = [ estimate.attributes, payment.attributes, @cash.entries.order(:id).map(&:attributes), @cash.balances.order(:id).map(&:attributes) ]
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-past-year-due']", text: /195\.900 JOD/
+    remembered = assessment.reload.known_hawl_year_dates
+
+    get edit_zakat_report_debt_path(debt)
+    assert_response :success
+    assert_select "[data-testid='zakat-debt-removal-hint']", text: /every affected assessment, including past Hawl years.*does not record repayment.*payments and manual estimates are kept/
+    confirm = JSON.parse(css_select("[data-turbo-confirm]").sole["data-turbo-confirm"])
+    assert_includes confirm.fetch("body"), "including past Hawl years"
+    delete zakat_report_debt_path(debt)
+    assert_redirected_to zakat_report_path(anchor: "zakat-debts")
+
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-past-year-due']", text: /220\.900 JOD/
+    assert_select "[data-testid='zakat-year-panel']", text: /Remaining: 170\.900 JOD/
+    assert_equal remembered, assessment.reload.known_hawl_year_dates
+    refute assessment.debts_confirmed?(assessment.evaluation(today: TODAY).debts_fingerprint)
+    assert_equal saved, [ estimate.reload.attributes, payment.reload.attributes, @cash.entries.order(:id).map(&:attributes), @cash.balances.order(:id).map(&:attributes) ]
+  end
+
+  test "historical charts show pre-debt wealth when a bill was paid after the anniversary" do
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" })
+    card = zakat_card("Visa")
+    add_entry(card, date: Date.new(2026, 11, 2), amount: 100)
+    add_entry(card, date: AS_OF + 1, amount: -100, name: "Later card payment")
+    run_syncs(card)
+    assessment.update!(as_of_date: TODAY)
+
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-past-year-debts_total']", text: /100\.000 JOD/
+    assert_select "[data-testid='zakat-past-year-base']", text: /8,736\.000 JOD/
+    chart = assert_hawl_chart("zakat-past-year-chart", HAWL_START, AS_OF)
+    assert_equal 8_836.0, chart.fetch("points").last.fetch("w")
+    assert_select "[data-testid='zakat-past-year-chart']", text: /Wealth before debts.*separately deduct debts due and unpaid on their own date/m
+    assert_select "[data-testid='zakat-past-year-chart'] tbody tr:last-child", text: /8,836\.000 JOD/
+
+    get zakat_report_path
+    chart = assert_hawl_chart("zakat-hawl-chart", HAWL_START, AS_OF)
+    assert_equal 8_836.0, chart.fetch("points").find { |point| point.fetch("d") == AS_OF.iso8601 }.fetch("w")
+  end
+
+  test "foreign-currency manual debt and missing debt evidence never become chart deductions" do
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" })
+    debt = assessment.debt_items.create!(kind: "manual", name: "USD debt", amount: 100, currency: "USD", due_on: AS_OF)
+    assessment.set_rate_override("USD", rate: BigDecimal("0.8"), on: TODAY, source_title: "Later statement")
+    assessment.update!(as_of_date: TODAY)
+
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-past-year-debts_total']", text: /70\.900 JOD/
+    chart = assert_hawl_chart("zakat-past-year-chart", HAWL_START, AS_OF)
+    assert_equal 8_836.0, chart.fetch("points").last.fetch("w")
+    assert_select "[data-testid='zakat-past-year-base']", text: /8,765\.100 JOD/
+
+    debt.update!(amount: 20_000)
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-past-year-base']", text: /0\.000 JOD/
+    assert_select "[data-testid='zakat-past-year-due']", text: /0\.000 JOD/
+    chart = assert_hawl_chart("zakat-past-year-chart", HAWL_START, AS_OF)
+    assert_equal 8_836.0, chart.fetch("points").last.fetch("w")
+
+    debt.update!(amount: 100)
+    loan = zakat_loan("Unreviewed installment", balance: 100)
+    run_syncs(loan)
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_select "[data-testid='zakat-past-year-due']", text: /Not worked out/
+    assert_select "[data-testid='zakat-past-year-debts_total']", text: /Not available yet/
+    assert_select "[data-testid='zakat-past-year-base']", text: /Not available yet/
+    chart = assert_hawl_chart("zakat-past-year-chart", HAWL_START, AS_OF)
+    assert_equal 8_836.0, chart.fetch("points").last.fetch("w")
+  end
+
   test "debts the user adds are their own; another user's debt ids are not reachable" do
     zakat_report({ @cash => "all_mine", @usd => "all_mine" })
 

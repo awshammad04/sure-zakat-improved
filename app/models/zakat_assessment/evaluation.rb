@@ -58,14 +58,11 @@ class ZakatAssessment::Evaluation
     def corrected = cycle.corrected_due.present?
   end
 
-  # One day of the records the Hawl was read from, in JOD: the user's share
-  # of cash and stock held for sale, the debts due by that day (each from its
-  # own date, at the report date's rate) and that day's Nisab. wealth and
-  # nisab are nil when that day cannot be valued. The Hawl start itself is
-  # read from wealth before debts.
-  HawlPoint = Data.define(:date, :wealth, :debts, :nisab) do
-    def net = wealth && wealth - debts
-    def below_nisab? = wealth && nisab && wealth.positive? && net < nisab
+  # Daily wealth before debts is the evidence used to establish the Hawl.
+  # Deductions belong to each report or anniversary calculation, not to a
+  # projection of the report date's debts onto earlier days.
+  HawlPoint = Data.define(:date, :wealth, :nisab) do
+    def below_nisab? = wealth && nisab && wealth.positive? && wealth < nisab
   end
 
   # How far back the records are read for the Hawl.
@@ -413,10 +410,14 @@ class ZakatAssessment::Evaluation
     end
 
     def debt_total
-      return nil if debt_lines.any? { |line| %i[review pending].include?(line.status) }
-      return nil if debt_lines.any? { |line| line.status == :due && line.owed_jod.nil? }
+      debt_total_for(debt_lines)
+    end
 
-      known_debt_total
+    def debt_total_for(lines)
+      return nil if lines.any? { |line| %i[review pending].include?(line.status) }
+      return nil if lines.any? { |line| line.status == :due && line.owed_jod.nil? }
+
+      lines.select { |line| line.status == :due }.sum(ZERO, &:owed_jod)
     end
 
     # --- Hawl -------------------------------------------------------------
@@ -472,7 +473,7 @@ class ZakatAssessment::Evaluation
       totals = (from..as_of).index_with { |day| total_on(day) if day <= covered_through && !transfer_days.include?(day) }
       thresholds = (from..as_of).index_with { |day| nisab_on(day, gold) }
       @hawl_series = totals.map do |day, total|
-        HawlPoint.new(date: day, wealth: total, debts: debts_due_by(day), nisab: thresholds[day])
+        HawlPoint.new(date: day, wealth: total, nisab: thresholds[day])
       end
       # An unverifiable day can hide depletion. A later verified zero
       # establishes a fresh start, independent of gaps in the old cycle.
@@ -499,13 +500,6 @@ class ZakatAssessment::Evaluation
       else :past_due
       end
       ZakatAssessment::Policy::Hawl.new(status: status, start_date: cycle.start, due_date: due)
-    end
-
-    # Debts due by `day`: every debt due on the report date, from its own due
-    # date on, in JOD at the report date's rate.
-    def debts_due_by(day)
-      @dated_debts ||= debt_lines.select { |line| line.status == :due && line.owed_jod && line.due_on }
-      @dated_debts.sum(BigDecimal("0")) { |line| line.due_on <= day ? line.owed_jod : 0 }
     end
 
     # The user's share of cash and stock held for sale in JOD on `day`; nil
@@ -615,16 +609,17 @@ class ZakatAssessment::Evaluation
       reasons << :asset_review if asset_lines.any? { |line| line.needs_review? && line.account.start_date < end_on }
 
       # Debts as Sure reads them on the anniversary itself, at that day's rate.
-      debts = debt_reader.lines(as_of: end_on).filter_map do |line|
+      historical_debts = debt_reader.lines(as_of: end_on).map { |line| debt_line(line, on: end_on) }
+      debts = historical_debts.filter_map do |debt|
+        line = debt.line
         reasons << :debt_review if %i[review pending].include?(line.status)
         next unless line.status == :due && line.owed&.positive?
 
-        debt = debt_line(line, on: end_on)
         quotes << debt.quote
         reasons << :rate_missing if debt.owed_jod.nil?
         debt
       end
-      debts_total = debts.sum(BigDecimal("0")) { |debt| debt.owed_jod || 0 }
+      debts_total = debt_total_for(historical_debts)
 
       wealth = point&.wealth
       nisab = point&.nisab

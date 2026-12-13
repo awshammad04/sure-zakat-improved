@@ -220,7 +220,7 @@ en:
         amount: Amount
         currency: Currency (ISO code)
         due_on: Date of the debt
-        due_on_hint: It is deducted from this date on, in the report for this date or any later one and in the day-by-day chart. Must be on or before the report date.
+        due_on_hint: Deducted from this date onward, including past Hawl anniversaries on or after this date. Must be on or before the report date. Changing this debt also recalculates affected past years.
         share_percent: My share (%)
         no_double_count: Don't add a debt already listed from Sure above.
         save: Save debt
@@ -229,7 +229,7 @@ en:
       edit:
         title: Edit debt
         remove: Remove debt
-        remove_subject: this debt
+        remove_hint: Removing this debt removes its deduction from every affected assessment, including past Hawl years, and may increase Zakat due. It does not record repayment. Saved Zakat payments and manual estimates are kept.
       create:
         saved: Debt added.
       update:
@@ -332,6 +332,7 @@ en:
         back: Back to Zakat
         title: Past Hawl years
         intro: Zakat stays due for every year your wealth met the conditions, even if it wasn't paid then (Dar al-Ifta, fatwa 889). Review each year, then record what you paid.
+        payment_cutoff: "Payments and remaining amounts include payments dated through %{date}, including payments made after the saved report date or the year's anniversary. The amount due is calculated for the anniversary, separately from those payments."
         none_completed: No Hawl year has completed yet on or before the report date.
         hawl_unknown: Sure can't read your past years until it knows when your money reached Nisab. Finish the review on the Zakat page first.
         history_unverified: Some days in your history still need verification. The list of completed years may be incomplete until the records can be checked.
@@ -420,7 +421,7 @@ en:
         heading: Your wealth against Nisab that year
         started: Hawl began
         completed: Year completed
-        aria: Chart of your Zakatable wealth against Nisab from %{from} to %{to}. The same figures are in the table below it.
+        aria: Chart of your wealth before debts against Nisab from %{from} to %{to}. The same figures are in the table below it.
       payments:
         progress: "%{percent}% paid"
         heading: Payments
@@ -445,10 +446,10 @@ en:
       heading: Your wealth against Nisab, day by day
       past_years: Review past years
       empty: The day-by-day chart appears once Sure can read your Hawl from your records. You can still review past years, record payments, or add an estimate for a year before your records.
-      subheading: Your share of cash and goods held for sale in JOD, less debts due from their date, from the dated balances in Sure, with each day's Nisab.
-      aria: Chart of your Zakatable wealth against Nisab from %{from} to %{to}. The same figures are in the table below it.
+      subheading: "Your share of wealth before debts, in JOD at each day's rates. The Hawl is read before debts. The report and each anniversary calculation separately deduct debts due and unpaid on their own date, so their eligible base can be lower than this line."
+      aria: Chart of your wealth before debts against Nisab from %{from} to %{to}. The same figures are in the table below it.
       legend:
-        wealth: Your Zakatable wealth
+        wealth: Wealth before debts
         nisab: Nisab
         below: Short of Nisab
         hawl: Hawl year, in Hijri months
@@ -462,9 +463,8 @@ en:
       table:
         show: Show the figures as a table
         date: Date
-        wealth: Your wealth
+        wealth: Wealth before debts
         nisab: Nisab
-        debts: Debts due
         compared: Against Nisab
         above: Above by %{amount}
         below: Below by %{amount}
@@ -483,12 +483,11 @@ en:
         dhu_al_qidah: Dhu Q
         dhu_al_hijjah: Dhu H
       js:
-        wealth: Your wealth
+        wealth: Wealth before debts
         nisab: Nisab
         above: Above Nisab by
         below: Below Nisab by
         not_known: Not known for this day
-        debts: Debts due
         day_of_hawl: Day %{day} of %{days} of the Hawl
         hijri: Hijri
     explanation_item:

@@ -455,6 +455,11 @@ The saved estimate and its basis remain visible for reference.
 **Payments** the user confirms are recorded per year (`ZakatPayment`: amount
 in JOD, date, note) and kept apart from the calculation: Paid, Partly paid
 (with what remains) or Unpaid, shown only when an amount is known to be due.
+The page states its inclusive payment cutoff: **today**, independently of the
+saved report date and the selected anniversary. Payments after those dates
+still settle that year's obligation. The year picker, detail, manual estimates
+and unmatched-payment list all use the same cutoff and snapshot. Later-dated
+rows are retained and become visible when that cutoff reaches their date.
 
 **Years before the records.** Where the records in Sure don't reach back,
 the user can add an **estimate** for a Hawl year (`ZakatPastYear`): its end
@@ -480,7 +485,12 @@ saving an estimate, comes back to the same year.
 The chosen year shows **Your wealth against Nisab that year**: the same
 day-by-day chart as the report (same controller, legend, readout and table),
 from two weeks before the year to its anniversary, with *Hawl began* and
-*Year completed* marked; then its figures and its payments, with a bar for
+*Year completed* marked. Both charts show **wealth before debts**, the evidence
+used to establish the Hawl. They do not project the saved report's debts or
+debt exchange rates backward. Each anniversary's calculation separately
+deducts debts due and unpaid on that date at that date's rates. A bill paid
+later still reduces the earlier anniversary's eligible base; its payment
+does not change the chart's pre-debt meaning. Then come the figures and payments, with a bar for
 the share paid. **Add an earlier year (estimate)** is a collapsed form under
 the card; it opens by itself when a partial year asks for an estimate.
 
@@ -558,10 +568,19 @@ Sure (a share grant never brings another member's debt in).
 
 
 A debt the user adds has a **date of the debt**. It is deducted in the
-report for that date and every later one (never before), and in the
-day-by-day chart from that date on: the wealth line is cash and goods for
-sale less the debts due by each day, at the report date's rate. The Hawl
-start is still read from cash and goods before debts.
+report and anniversary calculations for that date and every later one
+(never before). The charts and Hawl start use wealth before debts.
+Editing the debt recalculates affected historical assessments. Removing it
+removes that deduction from all affected dates, including past anniversaries,
+and can increase the recorded calculation of Zakat due. The edit drawer and
+removal confirmation explain this before removal. Removal does not record
+repayment or a settlement date. Saved Zakat payments, manual estimates and
+their bases, and account entries and balances are not changed. This release
+does not add a manual-debt repayment history or infer one from removal.
+For both the report and past anniversaries, an unresolved debt or missing
+debt conversion leaves the debt total and eligible base unavailable. Known
+individual deductions stay visible, and no Zakat amount is asserted from a
+partial debt total.
 
 | Liability | What Sure suggests |
 |---|---|
@@ -773,11 +792,9 @@ always carry ISO codes with the currency's own decimals (`8,000.000 JOD`,
   "not covered by this method".
 - **Livestock**: head-count schedules are not applied yet; grazing herds
   are Review needed only (§6b, S24, S25).
-- **The chart's debt line** uses the debts listed on the report date, each
-  from its own date, at the report date's rate. Each past year reads its own
-  anniversary's debts and rates (§6c), so where a bill was paid between an
-  anniversary and the report date, the chart and that year's card can
-  differ for that day; the card is the figure for the year.
+- **Charts show wealth before debts**, as used for the Hawl. Report and
+  anniversary eligible bases deduct their own dated debts (§6c); the chart
+  is not a daily reconstruction of unpaid debt or of Zakat due.
 - **English only**: the Zakat pages are always English. JOD is shown across
   Sure with the Latin symbol **JD** (`config/currencies.yml`) instead of the
   Arabic-script symbol; the Zakat screens always use the ISO code.

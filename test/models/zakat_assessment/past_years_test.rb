@@ -18,6 +18,38 @@ class ZakatAssessment::PastYearsTest < ActiveSupport::TestCase
     zakat_account("Cash JOD", opening: amount, opened_on: START, sync: false)
   end
 
+  test "the payment cutoff excludes later dated rows without deleting them" do
+    cash = cash_from_start
+    report = zakat_report({ cash => "all_mine" })
+    earlier = report.payments.create!(hawl_end_on: AS_OF, amount: 20, paid_on: AS_OF)
+    later = report.payments.create!(hawl_end_on: AS_OF, amount: 30, paid_on: TODAY)
+
+    review = report.past_years_review(today: TODAY - 1)
+    assert_equal TODAY - 1, review.payment_cutoff
+    assert_equal [ earlier.id ], review.payments.fetch(AS_OF).map(&:id)
+    assert_equal [ earlier.id, later.id ], report.past_years_review(today: TODAY).payments.fetch(AS_OF).map(&:id)
+    assert_equal 2, report.payments.count
+  end
+
+  test "a missing debt conversion leaves both report and anniversary totals unavailable" do
+    with_test_publication(7_000, from: START - 10)
+    cash = cash_from_start
+    run_syncs(cash)
+    report = zakat_report({ cash => "all_mine" })
+    debt = report.debt_items.create!(kind: "manual", name: "USD debt", amount: 100, currency: "USD", due_on: AS_OF)
+
+    evaluation = evaluate(report)
+    year = evaluation.past_years.first
+    assert_nil evaluation.result.debt_total
+    assert_nil year.debts_total
+    assert_nil year.base
+    assert_nil year.due
+    assert_includes year.reasons, :rate_missing
+    assert_equal BigDecimal("9000"), year.wealth
+    assert_equal debt.id, year.debts.sole.item.id
+    assert_nil year.debts.sole.owed_jod
+  end
+
   test "every completed year is read from the records, newest first, each with its own status" do
     with_test_publication(7_000, from: START - 10)
     cash = cash_from_start

@@ -131,7 +131,7 @@ class ZakatAssessment::DebtsAndHawlTest < ActiveSupport::TestCase
     assert item.errors.added?(:due_on, :after_assessment)
   end
 
-  test "a debt the user adds counts from its own date: in the report for that date or later, and day by day" do
+  test "a manual debt counts from its due date without changing the pre-debt Hawl evidence" do
     assessment = report
     debt_on = AS_OF - 4
     assessment.debt_items.create!(kind: "manual", name: "Loan from a friend", amount: 500, currency: "JOD", due_on: debt_on, share_percent: 100)
@@ -140,9 +140,13 @@ class ZakatAssessment::DebtsAndHawlTest < ActiveSupport::TestCase
 
     assert_equal BigDecimal("500"), evaluation.result.debt_total
     series = evaluation.hawl_series.index_by(&:date)
-    assert_equal BigDecimal("0"), series[debt_on - 1].debts
-    assert_equal BigDecimal("500"), series[debt_on].debts
-    assert_equal BigDecimal("8500"), series[AS_OF].net
+    assert_equal [ BigDecimal("9000") ] * 3, [ series[debt_on - 1].wealth, series[debt_on].wealth, series[AS_OF].wealth ]
+    assert_equal HAWL_START, evaluation.hawl.start_date
+    assert_equal BigDecimal("8500"), evaluation.result.base
+
+    assessment.update!(as_of_date: debt_on)
+    confirm_debts(assessment)
+    assert_equal BigDecimal("500"), evaluate(assessment).result.debt_total
 
     assessment.update!(as_of_date: debt_on - 1)
     confirm_debts(assessment)

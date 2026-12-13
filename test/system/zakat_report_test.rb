@@ -111,7 +111,7 @@ class ZakatReportTest < ApplicationSystemTestCase
     end
     chart.send_keys(:arrow_left)
     within "[data-testid=zakat-hawl-chart]" do
-      assert_selector ".chart-tooltip", text: "Your wealth"
+      assert_selector ".chart-tooltip", text: "Wealth before debts"
       assert_selector ".chart-tooltip", text: "Above Nisab by"
     end
 
@@ -218,12 +218,14 @@ class ZakatReportTest < ApplicationSystemTestCase
     within("[data-testid=zakat-result]") { click_on "View that date" }
     assert_current_path completion_path
     assert_selector "#year-#{second_due.iso8601}"
+    assert_selector "[data-testid=zakat-payment-cutoff]", text: "through #{report_on.strftime('%-d %B %Y')}"
 
     within "[data-testid=zakat-year-switcher]" do
       find("a[href='#{earlier_path}']").click
     end
     assert_current_path earlier_path
     assert_selector "#year-#{first_due.iso8601}"
+    assert_selector "[data-testid=zakat-payment-cutoff]", text: "through #{report_on.strftime('%-d %B %Y')}"
     assert_equal saved_report, assessment.reload.attributes.slice(*fields)
 
     go_back

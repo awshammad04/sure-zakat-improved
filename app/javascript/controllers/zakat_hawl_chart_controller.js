@@ -29,7 +29,7 @@ const LABEL_FONT_SIZE = 11;
 const AXIS_BAND = 22;
 const HIJRI_BAND = 18;
 
-// The Zakat report's day-by-day chart: the user's Zakatable wealth (a line
+// The Zakat report's day-by-day chart: the user's wealth before debts (a line
 // with a light wash) against each day's Nisab (a smooth line), on one JOD
 // axis. On days below Nisab the shortfall between the two is shaded; the
 // Hawl's start, the report date and
@@ -86,7 +86,6 @@ export default class extends Controller {
     const points = (raw.points || []).map((p) => ({
       date: parseDate(p.d),
       wealth: p.w,
-      debts: p.b || 0,
       nisab: p.n,
       hijri: p.h,
     }));
@@ -270,7 +269,7 @@ export default class extends Controller {
       p != null &&
       p.wealth != null &&
       p.nisab != null &&
-      p.wealth + p.debts > 0 &&
+      p.wealth > 0 &&
       p.wealth < p.nisab;
     const clipId = `zakat-shortfall-${Math.random().toString(36).slice(2)}`;
     series
@@ -715,12 +714,6 @@ export default class extends Controller {
       labels.nisab,
       "h-0.5 rounded-full bg-current text-primary",
     );
-    if (point.debts > 0) {
-      const debts = document.createElement("div");
-      debts.className = "text-xs text-secondary";
-      debts.textContent = `${labels.debts}: −${amount(point.debts)}`;
-      tooltip.appendChild(debts);
-    }
 
     if (point.wealth != null && point.nisab != null) {
       const gap = point.wealth - point.nisab;

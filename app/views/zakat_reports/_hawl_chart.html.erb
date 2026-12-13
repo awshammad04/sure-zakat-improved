@@ -1,13 +1,12 @@
 <%# locals: (chart:) %>
-<%# The user's Zakatable wealth (their share of cash and goods held for sale,
-    in JOD) against each day's Nisab, over the Hawl year the report date
+<%# The user's wealth before debts, in JOD, against each day's Nisab,
+    over the Hawl year the report date
     belongs to, drawn by zakat_hawl_chart_controller. The Hawl's start,
     the report date and its completion are marked, the shortfall on days
     below Nisab is shaded, and the Hijri months run under the Gregorian
     axis. The table
     under it carries the same figures without the chart. %>
 <% currency = ZakatAssessment::REPORT_CURRENCY %>
-<% with_debts = chart.rows.any? { |point| point.debts.positive? } %>
 <%= render DS::Card.new(class: "gap-4", id: "zakat-hawl-chart", data: { testid: "zakat-hawl-chart" }) do %>
   <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
     <div class="min-w-0 space-y-1">
@@ -37,43 +36,6 @@
       <%= icon("chevron-right", size: "sm", color: "current", class: "transition-transform group-open:rotate-90") %>
       <%= t(".table.show") %>
     </summary>
-    <div class="mt-2 overflow-x-auto">
-      <table class="w-full text-start text-xs">
-        <thead class="text-secondary">
-          <tr>
-            <th scope="col" class="py-1.5 pe-3 text-start font-medium"><%= t(".table.date") %></th>
-            <% if with_debts %>
-              <th scope="col" class="py-1.5 pe-3 text-end font-medium"><%= t(".table.debts") %></th>
-            <% end %>
-            <th scope="col" class="py-1.5 pe-3 text-end font-medium"><%= t(".table.wealth") %></th>
-            <th scope="col" class="py-1.5 pe-3 text-end font-medium"><%= t(".table.nisab") %></th>
-            <th scope="col" class="py-1.5 text-end font-medium"><%= t(".table.compared") %></th>
-          </tr>
-        </thead>
-        <tbody class="text-primary">
-          <% chart.rows.each do |point| %>
-            <tr class="border-t border-tertiary">
-              <td class="py-1.5 pe-3">
-                <span class="whitespace-nowrap"><%= zakat_gregorian(point.date) %></span>
-                <span class="block text-secondary"><%= zakat_hijri(point.date) %></span>
-              </td>
-              <% if with_debts %>
-                <td class="py-1.5 pe-3 text-end privacy-sensitive"><%= zakat_amount(point.debts, currency, negative: true) %></td>
-              <% end %>
-              <td class="py-1.5 pe-3 text-end privacy-sensitive"><%= zakat_amount(point.net, currency) %></td>
-              <td class="py-1.5 pe-3 text-end"><%= zakat_amount(point.nisab, currency) %></td>
-              <td class="py-1.5 text-end privacy-sensitive">
-                <% if point.net && point.nisab %>
-                  <% gap = point.net - point.nisab %>
-                  <%= t(gap.negative? ? ".table.below" : ".table.above", amount: zakat_amount_text(gap.abs, currency)) %>
-                <% else %>
-                  <span class="text-secondary"><%= t(".table.unknown") %></span>
-                <% end %>
-              </td>
-            </tr>
-          <% end %>
-        </tbody>
-      </table>
-    </div>
+    <%= render "zakat_reports/hawl_chart_table", chart: chart, currency: currency %>
   </details>
 <% end %>

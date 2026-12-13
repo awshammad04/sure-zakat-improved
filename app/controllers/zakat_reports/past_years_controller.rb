@@ -12,6 +12,7 @@ class ZakatReports::PastYearsController < ApplicationController
     @evaluation = review.evaluation
     @assessment = @evaluation.assessment
     @payments = review.payments
+    @payment_cutoff = review.payment_cutoff
     @years = review.years
     estimates = review.estimates
     @history_unverified = @evaluation.unverified_history_through?(@evaluation.as_of)

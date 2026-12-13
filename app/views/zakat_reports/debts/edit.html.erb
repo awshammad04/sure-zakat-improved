@@ -3,8 +3,9 @@
   <% dialog.with_body do %>
     <%= tag.div(class: "space-y-4") do %>
       <%= render "zakat_reports/debts/form", debt: @debt %>
+      <p class="text-sm text-secondary" data-testid="zakat-debt-removal-hint"><%= t(".remove_hint") %></p>
       <%= render DS::Button.new(text: t(".remove"), variant: :destructive, icon: "trash-2", href: zakat_report_debt_path(@debt), method: :delete,
-                                confirm: CustomConfirm.for_resource_deletion(t(".remove_subject"))) %>
+                                confirm: CustomConfirm.new(title: t(".remove"), body: t(".remove_hint"), btn_text: t(".remove"), destructive: true)) %>
     <% end %>
   <% end %>
 <% end %>

@@ -20,7 +20,7 @@ class ZakatAssessment < ApplicationRecord
   DATE_ATTRIBUTES = %i[as_of_date hawl_start_date hawl_due_date hawl_restart_date hawl_restart_due_date].freeze
   HAWL_DATE_FIELDS = %w[as_of_date hijri_offset_days hawl_start_date hawl_due_date hawl_due_date_corrections].freeze
 
-  PastYearsSnapshot = Data.define(:evaluation, :years, :payments, :estimates)
+  PastYearsSnapshot = Data.define(:evaluation, :years, :payments, :estimates, :payment_cutoff)
 
   belongs_to :user
   has_many :account_choices, class_name: "ZakatAccountChoice", dependent: :delete_all
@@ -240,11 +240,11 @@ class ZakatAssessment < ApplicationRecord
     review = remembered = nil
     evaluation(today: today) do |evaluation|
       snapshot = evaluation.assessment
-      payments = snapshot.payments.order(:paid_on).group_by(&:hawl_end_on)
+      payments = snapshot.payments.where(paid_on: ..today).order(:paid_on).group_by(&:hawl_end_on)
       estimates = snapshot.past_year_estimates.where(hawl_end_on: ..evaluation.as_of).order(hawl_end_on: :desc).to_a
       remembered = reconciled_hawl_year_dates(evaluation)
       years = past_years_for_review(evaluation, payment_dates: payments.keys, remembered: remembered)
-      review = PastYearsSnapshot.new(evaluation: evaluation, years: years, payments: payments, estimates: estimates)
+      review = PastYearsSnapshot.new(evaluation: evaluation, years: years, payments: payments, estimates: estimates, payment_cutoff: today)
     end
 
     remember_hawl_year_dates(review.evaluation.assessment, remembered)

@@ -1,5 +1,5 @@
 <%# locals: (chart:, year:) %>
-<%# One completed Hawl year day by day: the user's Zakatable wealth against
+<%# One completed Hawl year day by day: the user's wealth before debts against
     each day's Nisab, drawn by the same zakat_hawl_chart_controller as the
     report, with the year's start and completion marked. The table under it
     carries month-end figures without the chart. %>
@@ -14,6 +14,8 @@
     </ul>
   </div>
 
+  <p class="text-xs text-secondary"><%= t("zakat_reports.hawl_chart.subheading") %></p>
+
   <div class="relative" data-controller="zakat-hawl-chart" data-zakat-hawl-chart-data-value="<%= chart.data.to_json %>">
     <div class="w-full h-56" data-zakat-hawl-chart-target="canvas"></div>
   </div>
@@ -23,37 +25,6 @@
       <%= icon("chevron-right", size: "sm", color: "current", class: "transition-transform group-open:rotate-90") %>
       <%= t("zakat_reports.hawl_chart.table.show") %>
     </summary>
-    <div class="mt-2 overflow-x-auto">
-      <table class="w-full text-start text-xs">
-        <thead class="text-secondary">
-          <tr>
-            <th scope="col" class="py-1.5 pe-3 text-start font-medium"><%= t("zakat_reports.hawl_chart.table.date") %></th>
-            <th scope="col" class="py-1.5 pe-3 text-end font-medium"><%= t("zakat_reports.hawl_chart.table.wealth") %></th>
-            <th scope="col" class="py-1.5 pe-3 text-end font-medium"><%= t("zakat_reports.hawl_chart.table.nisab") %></th>
-            <th scope="col" class="py-1.5 text-end font-medium"><%= t("zakat_reports.hawl_chart.table.compared") %></th>
-          </tr>
-        </thead>
-        <tbody class="text-primary">
-          <% chart.rows.each do |point| %>
-            <tr class="border-t border-tertiary">
-              <td class="py-1.5 pe-3">
-                <span class="whitespace-nowrap"><%= zakat_gregorian(point.date) %></span>
-                <span class="block text-secondary"><%= zakat_hijri(point.date) %></span>
-              </td>
-              <td class="py-1.5 pe-3 text-end privacy-sensitive"><%= zakat_amount(point.net, currency) %></td>
-              <td class="py-1.5 pe-3 text-end"><%= zakat_amount(point.nisab, currency) %></td>
-              <td class="py-1.5 text-end privacy-sensitive">
-                <% if point.net && point.nisab %>
-                  <% gap = point.net - point.nisab %>
-                  <%= t(gap.negative? ? "zakat_reports.hawl_chart.table.below" : "zakat_reports.hawl_chart.table.above", amount: zakat_amount_text(gap.abs, currency)) %>
-                <% else %>
-                  <span class="text-secondary"><%= t("zakat_reports.hawl_chart.table.unknown") %></span>
-                <% end %>
-              </td>
-            </tr>
-          <% end %>
-        </tbody>
-      </table>
-    </div>
+    <%= render "zakat_reports/hawl_chart_table", chart: chart, currency: currency %>
   </details>
 </div>

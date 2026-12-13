@@ -15,6 +15,7 @@
   </header>
 
   <%= turbo_frame_tag "zakat-past-years-browser", class: "block scroll-mt-20 space-y-4", data: { turbo_action: "advance" } do %>
+    <p class="text-sm text-secondary" data-testid="zakat-payment-cutoff"><%= t(".payment_cutoff", date: zakat_gregorian(@payment_cutoff)) %></p>
     <% rate_status = @evaluation.rate_series_status %>
     <% if rate_status != :ready || @history_unverified %>
       <% message = rate_status == :ready ? ".history_unverified" : ".history_rates_#{rate_status}" %>
