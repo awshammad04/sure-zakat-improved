@@ -268,6 +268,84 @@ The populated upgrade checks for Tasks 01 and 03 are recorded above. Tasks 04 an
 - **Lint and checkout** — RuboCop, ERB lint, and `git diff --check` passed. All 19 changed application and test files matched the normalized disposable checkout by SHA-256.
 - **Full Rails suite** — `bin/rails test --seed 49029` passed with **20,472 tests, 129,859 assertions, zero failures, zero errors, and nine skips**. The run used six workers, disposable PostgreSQL, and loopback Redis. The skip count matches Task 06.
 
+## Task 08 · Architectural duplication and performance
+
+**Status** — verified and closed on 13 December 2026.
+
+**Implementation commit** — `1bb17832dcdb79929cae2232e42c42b392ca985a`.
+
+**Baseline** — Task 07 closeout at `1ba7bd449`.
+
+### Implementation decisions
+
+- The report date, share drawers, and Hawl history use the same balance-evidence reads. The reader batches accounts by window and returns each account's own applicable basis, materialized balance rows, and settled activity. It reads the latest basis on or before the window start and the later bases within the window. Cash verification applies the same checks to the report date and every historical day.
+- An evaluation uses revision counters from account rows already loaded in its Repeatable Read snapshot. Callers outside the snapshot still read the counters afresh. Ownership fractions are calculated once per evaluation, and the daily cash scan uses the shared verification result directly.
+- The pure Policy calculation supplies the non-negative base and JOD rounding for the report, anniversary amounts, and manual estimates. The report and anniversaries share dated debt conversion, and gold valuation and Nisab share the ounce-to-gram calculation. Existing quote resolution, eligibility, and estimate precedence still apply.
+
+### Measurement method
+
+Reused the original F8 audit fixture's 1,801 days, five completed Hawl years, and ten 8,000 JOD cash accounts. For the one-account case, one account was included and the other nine were explicitly excluded. Both revisions used the same frozen date, seeded gold series, confirmed inputs, and PostgreSQL and Redis services. The fixture asserted 200.000 JOD per year with one account and 2,000.000 JOD per year with ten accounts.
+
+The run order was baseline, Task 08, Task 08, baseline. Each run warmed both paths twice, then timed seven requests per path, giving 14 measured requests per row and revision. SQL counts and execution time come from Active Record events and exclude cached statements, schema reads, and transaction control. Request time includes rendering. Snapshot time runs from PostgreSQL `BEGIN ISOLATION LEVEL REPEATABLE READ` through `COMMIT`. Times are medians in milliseconds.
+
+| Accounts | Path | SQL queries | Request time | Repeatable Read duration | SQL execution time |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | Report | 30 → 25 | 264.95 → 249.79 | 126.74 → 96.10 | 15.97 → 14.23 |
+| 1 | Past Years | 31 → 26 | 282.28 → 228.43 | 140.91 → 99.37 | 15.80 → 13.00 |
+| 10 | Report | 85 → 26 | 656.66 → 435.79 | 496.67 → 289.71 | 39.35 → 16.06 |
+| 10 | Past Years | 86 → 27 | 647.85 → 413.63 | 499.12 → 292.51 | 38.62 → 14.62 |
+
+In the ten-account report, queries against entries, valuations, and balances fell from 59 to 10. Reading the existing snapshot counters removed the ten separate revision queries.
+
+### Trade-offs
+
+- The SQL uses grouped activity and Postgres `DISTINCT ON` for dated evidence. The as-of path requests a one-day window, and a historical read still materializes the balance rows needed for its bounded window. Provider calls and the calculation policy stay outside the evidence reader.
+- The one-account report saved five SQL calls and about 31 ms inside the snapshot. Its median request time improved by about 15 ms and the observed ranges overlap. The ten-account paths each saved 59 SQL calls and about 207 ms of snapshot time. No migration is required.
+
+### Verification
+
+- All four benchmark runs verified the five completed years and their amounts. The query regression confirms that adding accounts leaves the number of cash-evidence queries constant. The arithmetic regression checks that the report, anniversary and saved estimate agree at a half-fils rounding boundary. [Current report tests](../../test/models/zakat_assessment/evaluation_test.rb), [Past Years tests](../../test/models/zakat_assessment/past_years_test.rb)
+- **Focused Rails suite** — 218 tests and 7,521 assertions passed with zero failures, errors or skips. The suite includes the Tasks 01–07 regressions.
+- **Zakat browser suite** — `DISABLE_PARALLELIZATION=true bin/rails test test/system/zakat_report_test.rb --seed 49029` passed with four tests and 108 assertions, zero failures, errors or skips.
+- **Lint and checkout** — RuboCop and `git diff --check` passed. All nine changed application and test files matched the measured checkout by SHA-256.
+- **Full Rails suite** — `bin/rails test --seed 49029` passed with **20,474 tests, 129,874 assertions, zero failures, zero errors, and nine skips**. The run used six workers, disposable PostgreSQL, and loopback Redis. The skip count matches Task 07.
+
+## Reliability and Architecture stage
+
+**Status** — Tasks 06–08 verified and closed on 13 December 2026.
+
+### Cumulative performance against `hackathon-baseline`
+
+Reran the 1,801-day F8 fixture on the exact hackathon tag (`b7c51fd7d`) and the Task 08 implementation (`1bb17832d`) using their matching schemas on the same disposable PostgreSQL and Redis services. The four runs used the order hackathon, Task 08, Task 08, hackathon. Each run warmed both request paths twice and measured seven requests per scenario, giving 14 measured requests per row and revision. Both revisions returned five completed years with the same expected amounts of 200.000 JOD per year for one account and 2,000.000 JOD per year for ten accounts.
+
+This closeout cleared the in-process SQL result cache before each measured request and kept caching within requests. SQL counts and elapsed SQL time exclude cached results, schema queries, and transaction statements. Request time includes rendering. Snapshot duration covers `BEGIN ISOLATION LEVEL REPEATABLE READ` through `COMMIT`. The separate Task 01 and Task 08 tables retain their original measurement methods. Times below are medians in milliseconds.
+
+| Accounts | Path | SQL queries | Request time | Repeatable Read duration | SQL execution time |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | Report | 71 → 60 | 215.14 → 220.89 | 57.34 → 88.75 | 26.30 → 24.10 |
+| 1 | Past Years | 54 → 61 | 214.30 → 218.83 | 56.66 → 90.71 | 21.64 → 23.63 |
+| 10 | Report | 126 → 61 | 355.37 → 375.67 | 207.82 → 249.84 | 45.33 → 24.98 |
+| 10 | Past Years | 127 → 62 | 327.16 → 373.54 | 195.76 → 255.00 | 44.29 → 24.55 |
+
+Both ten-account paths saved 65 SQL queries and about 20 ms of median SQL time. All four median requests took longer, and the observed request ranges overlap in every scenario. The one-account Past Years request added seven SQL queries. The hackathon snapshot ended before the anniversary detail reads. The current historical snapshot includes those reads along with payments and estimates, so the snapshot durations cover different work. These timings describe the cached-rate F8 cash fixture.
+
+### Architecture decisions
+
+- The report and Past Years share one scheduling check. The rate worker retains usable quotes and coverage, tracks retry backoff separately, and refreshes open pages when the rate evidence or availability changes. Existing providers and quote precedence remain the source of dated FX. [Task 06](#task-06--background-job-and-rate-recovery)
+- The current report and Past Years each read from one Repeatable Read snapshot. Payments and estimates join the historical read, while remembered dates use a conditional write after the snapshot and provider calls run outside it. Balance revision checks continue to govern whether a materialized balance can be used. [Task 07](#task-07--database-snapshot-consistency)
+- Current and historical balance proofs share batched evidence reads. Dated debt conversion, gold conversion, the non-negative base, and JOD rounding each have one calculation path. Policy remains a pure calculation over inputs that the readers supply. [Task 08](#task-08--architectural-duplication-and-performance)
+
+### Trade-offs and remaining concerns
+
+- The grouped reads reduce round trips. Historical evaluation still loads the balance rows in its bounded window, and annual amounts, payments, and estimates keep the historical snapshot open through their reads. With a concurrent correction the page can show the coherent previous snapshot until the next visit. The conditional write protects the corrected dates.
+- Rate recovery depends on a later visit after cooldown. Separate assessments can request the same public rate concurrently. A usable dated quote can refine an amount that used an estimated series, and an unsynced balance or missing input can still leave a historical amount unavailable. The views show the relevant provenance or review state.
+- The intermittent date-save notice remains open for Task 11. The isolated case and browser-suite rerun passed during Task 07, and all four browser tests passed for Task 08. [Task 11 follow-up](#task-11-follow-up)
+
+### Stage verification
+
+- The cumulative checkout passed **20,474 Rails tests and 129,874 assertions**, with zero failures, zero errors, and nine skips. The 218 focused tests, four Zakat browser tests, RuboCop, and `git diff --check` also passed. All 51 changed application, configuration, database, and test files since `hackathon-baseline` matched the validated Linux checkout after line-ending normalization.
+- Regressions cover rate backoff and recovery, concurrent financial and Hawl date writes, and cash-evidence query scaling and JOD rounding. Tasks 06–08 require no migration. The two schema changes since `hackathon-baseline` and their populated-upgrade results are recorded under Tasks 01 and 03.
+
 ## Task 11 follow-up
 
 ### Intermittent Zakat date-save notice
