@@ -5,10 +5,11 @@
 <% icons = { zakat_due: "hand-coins", estimated: "calculator", hawl_in_progress: "hourglass", below_nisab: "circle-check", updating: "loader-circle", review_needed: "circle-alert" } %>
 <% tones = { zakat_due: "text-primary", estimated: "text-warning", hawl_in_progress: "text-secondary", below_nisab: "text-success", updating: "text-secondary", review_needed: "text-warning" } %>
 <%= render DS::Card.new(class: "gap-4", id: "zakat-result", data: { testid: "zakat-result", verdict: result.verdict }) do %>
+  <% loading_rates = result.verdict == :updating && evaluation.data_status != :updating && evaluation.rates_pending? %>
   <div role="status" aria-live="polite" class="space-y-2">
     <h2 class="flex items-center gap-2 text-base font-medium <%= tones[result.verdict] %>" data-testid="zakat-state">
       <%= icon(icons[result.verdict], size: "sm", color: "current", class: (result.verdict == :updating ? "animate-spin" : nil)) %>
-      <span><%= t("zakat_reports.verdicts.#{result.verdict}.label") %></span>
+      <span><%= t("zakat_reports.verdicts.#{result.verdict}.#{loading_rates ? :label_rates : :label}") %></span>
     </h2>
 
     <% if result.amount %>
@@ -28,7 +29,7 @@
       <% when :below_nisab %>
         <%= t("zakat_reports.verdicts.below_nisab.#{result.nisab_estimated ? :body_estimated : :body}") %>
       <% when :updating %>
-        <%= t("zakat_reports.verdicts.updating.#{evaluation.data_status == :updating ? :body : :body_rates}") %>
+        <%= t("zakat_reports.verdicts.updating.#{loading_rates ? :body_rates : :body}") %>
       <% else %>
         <%= t("zakat_reports.verdicts.review_needed.body") %>
       <% end %>

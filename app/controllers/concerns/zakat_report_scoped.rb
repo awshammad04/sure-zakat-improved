@@ -33,6 +33,10 @@ module ZakatReportScoped
       @evaluation ||= @assessment.evaluation(today: Date.current)
     end
 
+    def enqueue_zakat_rates
+      ZakatRatesJob.enqueue(@assessment) if @evaluation.rate_fetch_needed?
+    end
+
     # Forms in the drawer submit inside its frame, so a successful save asks
     # Turbo to visit the report; everything else is a plain redirect.
     def back_to_report(anchor: nil, **messages)

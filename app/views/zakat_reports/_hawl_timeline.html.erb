@@ -69,7 +69,7 @@
     <% when :past_due %>
       <%= t(".status.past_due", date: zakat_date(due)) %>
     <% else %>
-      <%= t(evaluation.needs_rate_series? ? ".status.pending" : ".status.unknown") %>
+      <%= t(".status.#{evaluation.rate_series_status == :ready ? :unknown : evaluation.rate_series_status}") %>
     <% end %>
   </p>
   <% if evaluation.hawl_uses_manual_fx? %>

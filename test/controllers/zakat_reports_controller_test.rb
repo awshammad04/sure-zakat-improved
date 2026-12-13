@@ -91,7 +91,70 @@ class ZakatReportsControllerTest < ActionDispatch::IntegrationTest
       get zakat_report_path
     end
     assert_response :success
-    assert_select "[data-testid='zakat-state']", text: /Updating balances/
+    assert_select "[data-testid='zakat-state']", text: "Getting rates"
+  end
+
+  test "a direct Past Years visit loads missing series, backs off after failure, and recovers" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    with_test_publication(5_000)
+    zakat_report({ @cash => "all_mine", @usd => "all_mine" })
+    ZakatAssessment::Rates.unstub(:series_requests)
+    usd_request = ZakatAssessment::Rates.series_requests([ "USD" ], from: HAWL_START, to: AS_OF).sole
+    ZakatAssessment::Rates.record_series_result(usd_request, 1)
+
+    provider = mock
+    unavailable = Provider::Response.new(success?: false, data: nil, error: Provider::Error.new("Timed out"))
+    rate = Provider::ExchangeRateConcept::Rate.new(date: HAWL_START, from: "XAU", to: "JOD", rate: gold_per_ounce_for(7_000))
+    recovered = Provider::Response.new(success?: true, data: [ rate ], error: nil)
+    provider.expects(:fetch_exchange_rates).with(from: "XAU", to: "JOD", start_date: HAWL_START, end_date: AS_OF)
+      .twice.returns(unavailable, recovered)
+    source = ZakatAssessment::RateSource::Source.new(key: PMA, provider: provider)
+    book = ZakatAssessment::RateSource.new(sources: [ source ], family: zakat_user.family)
+    ZakatAssessment::RateSource.stubs(:default).with(family: zakat_user.family).returns(book)
+    Family.any_instance.expects(:broadcast_refresh).twice
+
+    path = zakat_report_past_years_path(year: AS_OF.iso8601)
+    assert_enqueued_jobs(1, only: ZakatRatesJob) { get path }
+    assert_response :success
+    assert_select "[role='status']", text: /Getting historical rates/
+    assert_select "[data-testid='zakat-year-option']", count: 0
+    assert_no_enqueued_jobs(only: ZakatRatesJob) do
+      get zakat_report_path
+      get path
+    end
+    perform_enqueued_jobs(only: ZakatRatesJob)
+
+    assert_no_enqueued_jobs(only: ZakatRatesJob) do
+      get path
+      assert_select "[role='status']", text: /Historical rates are unavailable/
+      assert_select "[role='status']", text: /Getting historical rates/, count: 0
+      get zakat_report_path
+      assert_select "[data-testid='zakat-hawl-status']", text: /Historical rates are unavailable/
+      get path
+    end
+    assert DebugLogEntry.exists?(family: zakat_user.family, provider_key: PMA, category: "exchange_rates")
+
+    travel 6.minutes
+    assert_enqueued_jobs(1, only: ZakatRatesJob) { get path }
+    perform_enqueued_jobs(only: ZakatRatesJob)
+
+    assert_no_enqueued_jobs(only: ZakatRatesJob) { get path }
+    assert_select "[role='status']", text: /Historical rates are unavailable|Getting historical rates/, count: 0
+    assert_select "[data-testid='zakat-year-option'][aria-current='true'][href=?]", path
+    assert_select "[data-testid='zakat-year-panel']", 1
+  end
+
+  test "Past Years schedules a missing anniversary quote even when report-date quotes are ready" do
+    with_test_publication(5_000)
+    report_date = AS_OF + 1
+    report = zakat_report({ @cash => "all_mine", @usd => { included: false } }, as_of: report_date, debts: false)
+    report.debt_items.create!(kind: "manual", name: "Loan", amount: 100, currency: "CHF", due_on: AS_OF, share_percent: 100)
+    seed_quote("CHF", on: report_date, rate: "0.9")
+
+    assert_no_enqueued_jobs(only: ZakatRatesJob) { get zakat_report_path }
+    assert_enqueued_jobs(1, only: ZakatRatesJob) { get zakat_report_past_years_path(year: AS_OF.iso8601) }
+    assert_response :success
+    assert_select "[data-testid='zakat-past-year-quotes']", text: /CHF.*Being fetched/
   end
 
   test "English amounts always carry ISO codes with the currency's own decimals, never symbols" do

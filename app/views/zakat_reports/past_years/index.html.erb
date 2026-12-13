@@ -15,8 +15,10 @@
   </header>
 
   <%= turbo_frame_tag "zakat-past-years-browser", class: "block scroll-mt-20 space-y-4", data: { turbo_action: "advance" } do %>
-    <% if @history_unverified %>
-      <%= render DS::Alert.new(message: t(".history_unverified"), variant: :warning) %>
+    <% rate_status = @evaluation.rate_series_status %>
+    <% if rate_status != :ready || @history_unverified %>
+      <% message = rate_status == :ready ? ".history_unverified" : ".history_rates_#{rate_status}" %>
+      <%= render DS::Alert.new(message: t(message), variant: rate_status == :pending ? :info : :warning, live: :status) %>
     <% end %>
     <% if @selected %>
       <div class="grid gap-4 @3xl:grid-cols-[16rem_1fr] @3xl:items-start">
@@ -74,7 +76,7 @@
           <% end %>
         </div>
       </div>
-    <% else %>
+    <% elsif rate_status == :ready %>
       <%= render DS::Card.new do %>
         <p class="text-sm text-secondary" data-testid="zakat-no-record-years">
           <%= @evaluation.hawl_info ? t(".none_completed") : t(".hawl_unknown") %>

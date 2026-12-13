@@ -17,7 +17,7 @@ class ZakatReports::PastYearsController < ApplicationController
       @assessment.past_year_estimates.where(hawl_end_on: ..@evaluation.as_of).order(hawl_end_on: :desc).to_a
     end
     @history_unverified = @evaluation.unverified_history_through?(@evaluation.as_of)
-    ZakatRatesJob.perform_later(@assessment) if @evaluation.missing_quotes.any?
+    enqueue_zakat_rates
 
     record_ends = @years.map(&:end_on)
     year_estimates = estimates.select { |estimate| record_ends.include?(estimate.hawl_end_on) }.index_by(&:hawl_end_on)

@@ -136,7 +136,8 @@ configured provider order.
 | Older than 5 days | no | review: "rate too old" |
 | Dated after the report date, zero, negative, non-finite | no | never stored as usable |
 | No source quotes the pair | no | review, with **Enter a rate** next to it |
-| Not fetched yet | no | "Getting exchange rates", page refreshes when they arrive |
+| First fetch pending | no | **Getting rates** until the job has an answer |
+| Fetch failed and no usable quote remains | no | unavailable until a later check succeeds |
 
 The 5-day window is the one Sure's own conversions use for a recent rate
 (`ExchangeRate.find_or_fetch_rate`).
@@ -145,16 +146,23 @@ If the first source's answer is too old for the date (a publisher pausing
 over a holiday), the next source is asked, and a recent quote from a later
 source is preferred over a stale one from an earlier source.
 
-**Fetching.** The report reads `zakat_rate_quotes` while rendering.
-Historical dates load in batches. Selected report dates and anniversaries
-can request a missing or refreshable single-date answer through `ZakatRatesJob`,
-which asks each unique pair and date once (at most 12 per run, 5-second
-timeout, one retry), stores every answer with its provider, quote date and
-retrieval time, and refreshes the user's open pages through Sure's family
-stream. Failures are cached briefly (5 minutes) and an unsupported pair for a
-day. A quote dated before the requested day is re-checked at most hourly
-until a later publication can no longer appear. Only currency codes and
-dates leave the app.
+**Fetching.** The report and Past Years read `zakat_rate_quotes` while
+rendering and use the same scheduling check. Either page can request a
+missing historical series. A visit to Past Years also checks for quotes on
+the completed anniversaries. `ZakatRatesJob` fetches only work that is due,
+with up to 12 single dates per run. Each cached quote keeps its provider,
+quote date and retrieval time. A failed refresh keeps the usable quote or
+series coverage already saved. The job refreshes open pages through Sure's
+family stream when the selected rate, the history, or its availability
+changes.
+
+Transient failures postpone another attempt for five minutes. Unsupported,
+invalid, and empty answers postpone it for a day. A later visit can retry
+after that delay. A successful single-date quote from an earlier day follows
+its own hourly freshness check until a later publication can no longer
+appear. Recent historical windows can be checked again after 12 hours.
+Dates beyond existing coverage stay unknown until the series arrives. Only
+currency codes and dates leave the app.
 
 **Provider status, checked live on 4 Dec 2026** (development stack): PMA
 answered USD→JOD 0.709, ILS→JOD 0.21775 and XAU→JOD 2,562.06 per troy ounce,
@@ -657,7 +665,8 @@ debt…), never zero.
 
 | State | When (first match wins) |
 |---|---|
-| **Updating balances** | a sync or a rate/gold fetch is under way |
+| **Updating balances** | a balance sync is under way |
+| **Getting rates** | the report or Hawl is waiting for a first rate or gold price fetch |
 | **Review needed** | anything missing, unknown or behind; each reason is its own tinted row with its fix button on the right (under the message on a narrow screen), and the verified part is a quiet "Verified so far" footer under the list |
 | **Below Nisab** | base below the Nisab (qualified if the Nisab is estimated) |
 | **Hawl in progress** | the report date is before the Hawl completes |

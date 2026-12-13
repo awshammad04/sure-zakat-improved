@@ -285,17 +285,35 @@ class ZakatAssessment::DebtsAndHawlTest < ActiveSupport::TestCase
   end
 
   test "the Hawl waits for day-by-day prices before it is worked out" do
-    ZakatAssessment::Rates.unstub(:series_fetched?)
+    ZakatAssessment::Rates.unstub(:series_requests)
     evaluation = evaluate(report)
 
-    assert evaluation.needs_rate_series?
-    assert_equal [ HAWL_START, AS_OF ], evaluation.hawl_window
-    assert_includes evaluation.hawl_series_bases, "XAU"
+    assert_equal :pending, evaluation.rate_series_status
+    request = evaluation.rate_series_to_fetch.sole
+    assert_equal [ "XAU", HAWL_START, AS_OF ], [ request.base, request.from, request.to ]
     assert_equal :updating, evaluation.result.verdict
 
-    ZakatAssessment::Rates.mark_series_fetched("XAU", HAWL_START, AS_OF)
-    assert ZakatAssessment::Rates.series_fetched?("XAU", HAWL_START, AS_OF)
-    refute evaluate(report).needs_rate_series?
+    seed_series("XAU", rate: gold_per_ounce_for(7_000))
+    ZakatAssessment::Rates.record_series_result(request, 1)
+    assert_equal :ready, evaluate(report).rate_series_status
+    assert_empty evaluate(report).rate_series_to_fetch
+  end
+
+  test "a failed series extension leaves covered years calculable and later days unknown" do
+    assessment = report(as_of: AS_OF + 1)
+    seed_series("XAU", rate: gold_per_ounce_for(7_000), from: HAWL_START, to: AS_OF)
+    ZakatAssessment::Rates.unstub(:series_requests)
+    covered = ZakatAssessment::Rates.series_requests([ "XAU" ], from: HAWL_START, to: AS_OF).sole
+    ZakatAssessment::Rates.record_series_result(covered, 1)
+    extended = evaluate(assessment).rate_series_to_fetch.sole
+    ZakatAssessment::Rates.record_series_result(extended, nil)
+
+    evaluation = evaluate(assessment)
+    assert_equal :unavailable, evaluation.rate_series_status
+    assert_empty evaluation.rate_series_to_fetch
+    assert_equal [ AS_OF, BigDecimal("225") ], [ evaluation.past_years.sole.end_on, evaluation.past_years.sole.due ]
+    assert_nil evaluation.hawl_series.last.wealth
+    assert evaluation.unverified_history_through?(AS_OF + 1)
   end
 
   test "the Hawl uses that day's Nisab, from gold where no publication covers the day" do

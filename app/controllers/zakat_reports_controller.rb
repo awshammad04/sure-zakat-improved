@@ -8,10 +8,7 @@ class ZakatReportsController < ApplicationController
   def show
     @evaluation = zakat_evaluation
     @unsupported_accounts = ZakatAssessment.unsupported_owned_accounts_for(Current.user).alphabetically.to_a
-    # Rates are fetched in the background; the page refreshes when they land.
-    if @evaluation.missing_quotes.any? || @evaluation.needs_rate_series?
-      ZakatRatesJob.perform_later(@assessment)
-    end
+    enqueue_zakat_rates
   end
 
   # Scoped confirmations: each covers one thing on the report date only, and

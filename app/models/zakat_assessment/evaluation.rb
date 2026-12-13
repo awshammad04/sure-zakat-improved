@@ -73,7 +73,7 @@ class ZakatAssessment::Evaluation
   ZERO = BigDecimal("0")
 
   attr_reader :assessment, :today, :account_lines, :asset_lines, :debt_lines, :nisab, :hawl, :hawl_info, :result,
-              :reasons, :data_status, :stale_accounts, :undecided_accounts, :hawl_window
+              :reasons, :data_status, :stale_accounts, :undecided_accounts
 
   # A completed Hijri Hawl year read from the records, evaluated as of its
   # own anniversary: what was held and owed that day, that day's Nisab and
@@ -126,7 +126,7 @@ class ZakatAssessment::Evaluation
   end
 
   def unverified_history_through?(date)
-    return true if @history_unavailable || needs_rate_series? || (hawl_series.empty? && stale_accounts.any?)
+    return true if @history_unavailable || (hawl_series.empty? && stale_accounts.any?)
 
     unless defined?(@first_unverified_hawl_day)
       @first_unverified_hawl_day = hawl_series.find { |point| point.wealth.nil? || (point.wealth.positive? && point.nisab.nil?) }&.date
@@ -208,13 +208,28 @@ class ZakatAssessment::Evaluation
     rates.missing
   end
 
-  # The day-by-day prices the Hawl needs and the job should fetch.
-  def needs_rate_series?
-    @hawl_pending == true
+  def rate_series_status
+    @rate_series_status || :ready
   end
 
-  def hawl_series_bases
-    @hawl_series_bases || []
+  def rate_series_to_fetch
+    (@rate_series_requests || []).select(&:fetch_due?)
+  end
+
+  def rate_fetch_needed?
+    missing_quotes.any? || rate_series_to_fetch.any?
+  end
+
+  def rates_pending?
+    nisab.status == :pending || rate_series_status == :pending ||
+      (account_lines + asset_lines).any? { |line| line.reason == :rate_pending } ||
+      debt_lines.any? { |line| line.quote&.pending? }
+  end
+
+  # A check timestamp alone does not change a calculation or its source.
+  def rate_refresh_state
+    past_years
+    [ rate_series_status, hawl_series, rates.requested_quotes.transform_values { |quote| quote.with(retrieved_at: nil) } ]
   end
 
   def known_cash_total
@@ -436,23 +451,25 @@ class ZakatAssessment::Evaluation
       from = [ first_record, as_of - MAX_LOOKBACK_DAYS ].max
       return unknown if from > as_of
 
-      @hawl_window = [ from, as_of ]
       currencies = contributors.filter_map do |account, choice|
         account.currency if choice && (choice.purpose.nil? || choice.counted_purpose?)
       end.uniq - [ ZakatAssessment::Rates::TARGET ]
-      @hawl_series_bases = currencies + [ ZakatAssessment::Rates::GOLD ]
-      if @hawl_series_bases.any? { |base| !ZakatAssessment::Rates.series_fetched?(base, from, as_of) }
-        @hawl_pending = true
+      @rate_series_requests = ZakatAssessment::Rates.series_requests(currencies + [ ZakatAssessment::Rates::GOLD ], from: from, to: as_of)
+      statuses = @rate_series_requests.map(&:status)
+      @rate_series_status = %i[pending unavailable].find { |status| statuses.include?(status) } || :ready
+      if @rate_series_requests.any? { |request| request.covered_through.nil? }
+        @history_unavailable = true
         return unknown
       end
 
+      covered_through = [ as_of, *@rate_series_requests.map(&:covered_through) ].min
       values = cash_reader.daily_values(accounts, from, as_of, first_dates: first_dates, stale_accounts: stale_accounts)
       transfer_days = cash_reader.transfer_gap_days(from, as_of)
       fx = currencies.to_h { |currency| [ currency, rates.daily_quotes(currency, from: from, to: as_of) ] }
       gold = rates.daily_quotes(ZakatAssessment::Rates::GOLD, from: from, to: as_of)
       @hawl_inputs = { contributors: contributors, values: values, first_dates: first_dates, fx: fx, gold: gold }
       @manual_fx_days = Set.new
-      totals = (from..as_of).index_with { |day| total_on(day) unless transfer_days.include?(day) }
+      totals = (from..as_of).index_with { |day| total_on(day) if day <= covered_through && !transfer_days.include?(day) }
       thresholds = (from..as_of).index_with { |day| nisab_on(day, gold) }
       @hawl_series = totals.map do |day, total|
         HawlPoint.new(date: day, wealth: total, debts: debts_due_by(day), nisab: thresholds[day])
@@ -735,10 +752,7 @@ class ZakatAssessment::Evaluation
     end
 
     def overall_status
-      return :updating if data_status == :updating
-      return :updating if nisab.status == :pending || @hawl_pending
-      return :updating if (account_lines + asset_lines).any? { |line| line.reason == :rate_pending }
-      return :updating if debt_lines.any? { |line| line.status == :pending || line.quote&.pending? }
+      return :updating if data_status == :updating || rates_pending? || debt_lines.any? { |line| line.status == :pending }
 
       :ready
     end

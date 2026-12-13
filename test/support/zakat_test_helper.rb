@@ -23,7 +23,7 @@ module ZakatTestHelper
     # Sure's own exchange-rate backfill is unrelated to the Zakat rate cache.
     Account::MarketDataImporter.any_instance.stubs(:import_all)
     # Day-by-day prices count as fetched; tests about fetching unstub this.
-    ZakatAssessment::Rates.stubs(:series_fetched?).returns(true)
+    ZakatAssessment::Rates.stubs(:series_requests).returns([])
   end
 
   # A family with no other accounts, so nothing else lands in the report.

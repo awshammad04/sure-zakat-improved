@@ -18,8 +18,8 @@ class ZakatAssessment::RateSource
   TIMEOUT_SECONDS = 5
 
   class << self
-    def default
-      new(sources: default_sources)
+    def default(family: nil)
+      new(sources: default_sources, family: family)
     end
 
     def default_sources
@@ -49,8 +49,9 @@ class ZakatAssessment::RateSource
       end
   end
 
-  def initialize(sources:, now: -> { Time.current })
+  def initialize(sources:, family: nil, now: -> { Time.current })
     @sources = sources
+    @family = family
     @now = now
   end
 
@@ -60,12 +61,19 @@ class ZakatAssessment::RateSource
   # An answer too old for the date (a publisher pausing over a holiday) does
   # not stop the next source from being asked.
   def fetch(base:, quote:, on:)
+    providers = sources.map(&:key)
+    retry_keys = providers.index_with { |provider| ZakatRateQuote.retry_provider(provider) }
+    cached = ZakatRateQuote.for_pair(base, quote).where(requested_on: on, provider: providers + retry_keys.values).index_by(&:provider)
     answers = sources.map do |source|
-      answer = fetch_from(source, base: base, quote: quote, on: on)
-      return answer if answer.ok? && ZakatAssessment::Rates.recent_enough?(answer, on)
+      answer = cached[source.key]
+      if ZakatRateQuote.fetch_due?(answer, cached[retry_keys.fetch(source.key)], now: @now.call)
+        answer = fetch_from(source, base: base, quote: quote, on: on)
+      end
+      return answer if answer&.ok? && ZakatAssessment::Rates.recent_enough?(answer, on)
 
       answer
     end
+    answers.compact!
     answers.find(&:ok?) || answers.last
   end
 
@@ -73,24 +81,28 @@ class ZakatAssessment::RateSource
   # are stored under their own "<source>:series" key, apart from single
   # answers, so a series (which may repeat a rate over days without a
   # publication) can never relabel a single answer's date. Returns the number
-  # stored, 0 when the sources answered with nothing, nil when every source failed.
+  # of usable observations, 0 for an empty result and nil if a transient
+  # failure prevented a source from answering and no source supplied rates.
   def fetch_series(base:, quote:, from:, to:)
-    answered = false
+    transient_failure = false
     sources.each do |source|
       response = source.provider.fetch_exchange_rates(from: base, to: quote, start_date: from, end_date: to)
-      next unless response.success?
+      unless response.success?
+        status = failure_status(response.error)
+        capture_failure(source, status, base: base, quote: quote, from: from, to: to)
+        transient_failure ||= status == "error"
+        next
+      end
 
-      answered = true
-      rates = Array(response.data).select { |rate| usable_rate?(rate) && rate.date.between?(from, to) }
+      received = Array(response.data)
+      rates = received.select { |rate| usable_rate?(rate) && rate.date.between?(from, to) }
+      capture_failure(source, "invalid", base: base, quote: quote, from: from, to: to) if rates.size < received.size
       next if rates.empty?
 
       key = ZakatAssessment::Rates.series_provider(source.key)
-      rates.each do |rate|
-        store(key, base, quote, rate.date, status: "ok", quoted_on: rate.date, rate: BigDecimal(rate.rate.to_s))
-      end
-      return rates.size
+      return store_series(key, base, quote, rates)
     end
-    answered ? 0 : nil
+    transient_failure ? nil : 0
   end
 
   private
@@ -105,15 +117,29 @@ class ZakatAssessment::RateSource
           store(source.key, base, quote, on, status: "ok", quoted_on: rate.date, rate: BigDecimal(rate.rate.to_s))
         else
           # A future-dated or non-positive answer is never used.
-          store(source.key, base, quote, on, status: "invalid")
+          record_failure(source, "invalid", base: base, quote: quote, on: on)
         end
       else
-        store(source.key, base, quote, on, status: failure_status(response.error))
+        record_failure(source, failure_status(response.error), base: base, quote: quote, on: on)
       end
     end
 
     def usable_rate?(rate)
-      rate.respond_to?(:rate) && rate.date.is_a?(Date) && ExchangeRate.valid_rate?(rate.rate)
+      rate.respond_to?(:rate) && rate.respond_to?(:date) && rate.date.is_a?(Date) && ExchangeRate.valid_rate?(rate.rate)
+    end
+
+    def store_series(provider, base, quote, rates)
+      observations = rates.index_by(&:date)
+      cached = ZakatRateQuote.for_pair(base, quote).where(provider: provider, requested_on: observations.keys).pluck(:requested_on, :rate).to_h
+      retrieved_at = @now.call
+      rows = observations.sort.filter_map do |date, observation|
+        rate = BigDecimal(observation.rate.to_s)
+        next if rate == cached[date]
+
+        { provider: provider, base: base, quote: quote, requested_on: date, quoted_on: date, rate: rate, status: "ok", retrieved_at: retrieved_at }
+      end
+      ZakatRateQuote.upsert_all(rows, unique_by: :index_zakat_rate_quotes_on_lookup) if rows.any?
+      observations.size
     end
 
     # Frankfurter answers 422 for a pair the publisher does not quote and 404
@@ -134,12 +160,28 @@ class ZakatAssessment::RateSource
 
     def store(provider, base, quote, requested_on, status:, quoted_on: nil, rate: nil)
       record = ZakatRateQuote.find_or_initialize_by(provider: provider, base: base, quote: quote, requested_on: requested_on)
-      # A transient failure never replaces a good quote already stored.
-      return record if record.persisted? && record.ok? && status == "error"
-
-      record.update!(status: status, quoted_on: quoted_on, rate: rate, retrieved_at: @now.call)
+      record.with_lock(requires_new: true) do
+        if record.ok? && (status != "ok" || quoted_on < record.quoted_on)
+          retry_key = ZakatRateQuote.retry_provider(provider)
+          store(retry_key, base, quote, requested_on, status: status == "ok" ? "not_found" : status)
+        else
+          record.update!(status: status, quoted_on: quoted_on, rate: rate, retrieved_at: @now.call)
+        end
+      end
       record
     rescue ActiveRecord::RecordNotUnique
-      ZakatRateQuote.find_by!(provider: provider, base: base, quote: quote, requested_on: requested_on)
+      retry
+    end
+
+    def record_failure(source, status, base:, quote:, on:)
+      capture_failure(source, status, base: base, quote: quote, on: on)
+      store(source.key, base, quote, on, status: status)
+    end
+
+    def capture_failure(source, status, **metadata)
+      return unless %w[error invalid].include?(status)
+
+      DebugLogEntry.capture(category: "exchange_rates", level: "warn", message: "Zakat rate provider returned #{status}",
+                            source: self.class.name, provider_key: source.key, family: @family, metadata: metadata)
     end
 end

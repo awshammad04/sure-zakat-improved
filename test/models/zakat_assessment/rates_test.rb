@@ -210,6 +210,51 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
     assert failed_row.refresh_due?(now: 10.minutes.from_now)
   end
 
+  test "a failed refresh preserves the quote and backs off independently until recovery" do
+    quote = seed_quote("USD", on: TODAY, quoted_on: TODAY - 1, rate: "0.709")
+    retrieved_at = quote.retrieved_at
+    travel 61.minutes
+
+    exact = Rate.new(date: TODAY, from: "USD", to: "JOD", rate: 0.71)
+    replies = [ failed, ok(exact) ]
+    provider = FakeProvider.new(single: ->(*) { replies.shift })
+    source = source_with(provider)
+
+    assert_equal [ [ "USD", TODAY ] ], rates.tap { |book| book.quote("USD", on: TODAY) }.missing
+    source.fetch(base: "USD", quote: "JOD", on: TODAY)
+    assert_equal [ BigDecimal("0.709"), TODAY - 1, retrieved_at ], quote.reload.attributes.values_at("rate", "quoted_on", "retrieved_at")
+    assert quote.refresh_due?
+    assert_empty rates.tap { |book| book.quote("USD", on: TODAY) }.missing
+    assert_equal quote, source.fetch(base: "USD", quote: "JOD", on: TODAY)
+    assert_equal 1, provider.calls.size
+
+    travel 6.minutes
+    assert_equal [ [ "USD", TODAY ] ], rates.tap { |book| book.quote("USD", on: TODAY) }.missing
+    source.fetch(base: "USD", quote: "JOD", on: TODAY)
+    assert_equal [ BigDecimal("0.71"), TODAY, Time.current ], quote.reload.attributes.values_at("rate", "quoted_on", "retrieved_at")
+    assert_empty rates.tap { |book| book.quote("USD", on: TODAY) }.missing
+    assert_equal 2, provider.calls.size
+  end
+
+  test "an empty series can be retried and cannot remove earlier coverage" do
+    ZakatAssessment::Rates.unstub(:series_requests)
+    start = HAWL_START
+    initial = ZakatAssessment::Rates.series_requests([ "XAU" ], from: start, to: AS_OF).sole
+    ZakatAssessment::Rates.record_series_result(initial, 1)
+    assert ZakatAssessment::Rates.series_requests([ "XAU" ], from: start, to: AS_OF).sole.fetch_due?,
+      "legacy markers without observations are eligible for repair"
+    seed_series("XAU", rate: "2500", from: start, to: AS_OF)
+    extended = ZakatAssessment::Rates.series_requests([ "XAU" ], from: start, to: AS_OF + 1).sole
+    ZakatAssessment::Rates.record_series_result(extended, 0)
+
+    assert_equal :ready, ZakatAssessment::Rates.series_requests([ "XAU" ], from: start, to: AS_OF).sole.status
+    unavailable = ZakatAssessment::Rates.series_requests([ "XAU" ], from: start, to: AS_OF + 1).sole
+    assert_equal :unavailable, unavailable.status
+    assert_equal AS_OF, unavailable.covered_through
+    refute unavailable.fetch_due?
+    assert unavailable.fetch_due?(now: 25.hours.from_now)
+  end
+
   test "a series is stored under each publication date" do
     series = ->(from, to, start_date, _end_date) { ok([ Rate.new(date: start_date, from: from, to: to, rate: 2500.5), Rate.new(date: start_date + 3, from: from, to: to, rate: 2510.25) ]) }
     count = source_with(FakeProvider.new(series: series)).fetch_series(base: "XAU", quote: "JOD", from: Date.new(2026, 11, 1), to: Date.new(2026, 11, 30))
@@ -260,11 +305,34 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
     fake = FakeProvider.new(single: ->(from, to, date) { calls << from; ok(Rate.new(date: date, from: from, to: to, rate: from == "XAU" ? 2500 : 0.709)) },
                             series: ->(*) { ok([]) })
     ZakatAssessment::RateSource.stubs(:default).returns(source_with(fake))
-    ZakatAssessment::Rates.any_instance.stubs(:missing).returns([ [ "USD", AS_OF ], [ "XAU", AS_OF ] ])
     Family.any_instance.expects(:broadcast_refresh).once
 
     ZakatRatesJob.perform_now(assessment)
+    ZakatRatesJob.perform_now(assessment)
 
     assert_equal %w[USD XAU], calls.sort
+  end
+
+  test "the job does not refresh pages after failed or unchanged checks of a usable quote" do
+    with_test_publication(5_000)
+    account = zakat_account("Savings", opening: 1_000, currency: "USD")
+    assessment = zakat_report({ account => "all_mine" }, as_of: TODAY, debts: false)
+    seed_quote("USD", on: TODAY, quoted_on: TODAY - 1, rate: "0.709")
+    travel 61.minutes
+
+    same = Rate.new(date: TODAY - 1, from: "USD", to: "JOD", rate: 0.709)
+    replies = [ failed(status: 404), ok(same) ]
+    fake = FakeProvider.new(single: ->(*) { replies.shift })
+    ZakatAssessment::RateSource.stubs(:default).returns(source_with(fake))
+    Family.any_instance.expects(:broadcast_refresh).never
+
+    ZakatRatesJob.perform_now(assessment)
+    ZakatRatesJob.perform_now(assessment)
+    assert_equal 1, fake.calls.size
+    assert_equal BigDecimal("0.709"), rates.quote("USD", on: TODAY).rate
+
+    travel 25.hours
+    ZakatRatesJob.perform_now(assessment)
+    assert_equal 2, fake.calls.size
   end
 end

@@ -33,8 +33,9 @@ en:
         body_estimated: Your eligible cash is below the estimated Nisab on this date, so no Zakat is due on it.
       updating:
         label: Updating balances
+        label_rates: Getting rates
         body: Sure is still building balances for a recent change. This page updates by itself when they are ready.
-        body_rates: Getting the exchange rates and gold price for this date. This page updates by itself when they arrive.
+        body_rates: Getting the exchange rates and gold prices this report needs. This page updates by itself when they arrive.
       review_needed:
         label: Review needed
         body: A few details are missing before Sure can calculate. Nothing is assumed in the meantime.
@@ -320,7 +321,8 @@ en:
           other: "%{count} days to go."
         complete: The lunar year completes on this date.
         past_due: The lunar year completed on %{date}.
-        pending: Reading your records to find when your money reached Nisab…
+        pending: Getting historical rates to check when your money reached Nisab…
+        unavailable: Historical rates are unavailable. Some Hawl dates may need review.
         unknown: Set each account's share, and Sure finds when your money reached Nisab.
       from_records: 'Taken from the dates your money entered your accounts in Sure: a deposit recorded today for 10 November counts from 10 November.'
       manual_fx: Rates you entered were used to estimate these Hawl dates.
@@ -333,6 +335,8 @@ en:
         none_completed: No Hawl year has completed yet on or before the report date.
         hawl_unknown: Sure can't read your past years until it knows when your money reached Nisab. Finish the review on the Zakat page first.
         history_unverified: Some days in your history still need verification. The list of completed years may be incomplete until the records can be checked.
+        history_rates_pending: Getting historical rates. This page updates when they arrive.
+        history_rates_unavailable: Historical rates are unavailable. Some years may be missing or need review.
         records_start: Your records in Sure start on %{date}.
         records_unknown: Sure has no dated records for this report yet.
         estimates_intro: For an earlier year, work out as best you can when your money reached Nisab and how much you held, and enter that estimate (Islamweb, fatwa 228949). Estimates are labelled, and a year without a Nisab figure stays open for review.

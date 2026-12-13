@@ -1,6 +1,5 @@
 # Fetches the dated quotes a Zakat report is waiting for, then refreshes the
-# user's open pages. The report itself never calls a provider: it shows
-# "Getting exchange rates" until this has run.
+# user's open pages when their rate evidence changes.
 #
 # Each unique pair and date is asked once per run, with a short timeout, and
 # at most MAX_REQUESTS of them, so a report cannot fan out into many calls.
@@ -9,41 +8,55 @@ class ZakatRatesJob < ApplicationJob
   queue_as :high_priority
 
   MAX_REQUESTS = 12
-  LOCK_TTL = 2.minutes
+  LOCK_TTL = 10.minutes
 
-  def perform(assessment)
-    lock_key = "zakat_rates_job:#{assessment.id}"
-    return unless Rails.cache.write(lock_key, true, expires_in: LOCK_TTL, unless_exist: true)
+  class << self
+    def enqueue(assessment)
+      key = lock_key(assessment)
+      token = SecureRandom.uuid
+      return unless Rails.cache.write(key, token, expires_in: LOCK_TTL, unless_exist: true)
 
-    changed = false
-    begin
-      evaluation = assessment.evaluation
-      # Past Hawl years ask for rates on their own anniversaries too.
-      evaluation.past_years
-      source = ZakatAssessment::RateSource.default
-
-      evaluation.missing_quotes.uniq.first(MAX_REQUESTS).each do |base, on|
-        source.fetch(base: base, quote: ZakatAssessment::Rates::TARGET, on: on)
-        changed = true
-      end
-
-      if evaluation.needs_rate_series?
-        from, to = evaluation.hawl_window
-        evaluation.hawl_series_bases.each do |base|
-          stored = source.fetch_series(base: base, quote: ZakatAssessment::Rates::TARGET, from: from, to: to)
-          # A series every source failed to answer is asked again on a later
-          # visit; one answered (even with nothing) is not.
-          next if stored.nil?
-
-          ZakatAssessment::Rates.mark_series_fetched(base, from, to)
-          changed = true
-        end
-      end
+      job = perform_later(assessment, token: token)
     ensure
-      Rails.cache.delete(lock_key)
+      release(key, token) if token && !job
     end
 
-    # Refreshing after a run that learned nothing would only start it again.
-    assessment.user.family.broadcast_refresh if changed
+    def lock_key(assessment) = "zakat_rates_job:#{assessment.id}"
+
+    def release(key, token)
+      Rails.cache.delete(key) if Rails.cache.read(key) == token
+    end
+  end
+
+  def perform(assessment, token: nil)
+    key = self.class.lock_key(assessment)
+    unless token && Rails.cache.read(key) == token
+      token = SecureRandom.uuid
+      return unless Rails.cache.write(key, token, expires_in: LOCK_TTL, unless_exist: true)
+    end
+
+    begin
+      evaluation = assessment.evaluation
+      before = evaluation.rate_refresh_state
+      single_dates = evaluation.missing_quotes.first(MAX_REQUESTS)
+      series = evaluation.rate_series_to_fetch
+      return if single_dates.empty? && series.empty?
+
+      family = assessment.user.family
+      source = ZakatAssessment::RateSource.default(family: family)
+      target = ZakatAssessment::Rates::TARGET
+      single_dates.each do |base, on|
+        source.fetch(base: base, quote: target, on: on)
+      end
+      series.each do |request|
+        stored = source.fetch_series(base: request.base, quote: target, from: request.from, to: request.to)
+        ZakatAssessment::Rates.record_series_result(request, stored)
+      end
+      changed = assessment.reload.evaluation.rate_refresh_state != before
+    ensure
+      self.class.release(key, token)
+    end
+
+    family.broadcast_refresh if changed
   end
 end

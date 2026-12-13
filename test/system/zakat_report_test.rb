@@ -13,7 +13,7 @@ class ZakatReportTest < ApplicationSystemTestCase
   setup do
     ensure_tailwind_build
     Account::MarketDataImporter.any_instance.stubs(:import_all)
-    ZakatAssessment::Rates.stubs(:series_fetched?).returns(true)
+    ZakatAssessment::Rates.stubs(:series_requests).returns([])
     today = Date.current
     @cash = zakat_account("Cash JOD", opening: 6_000, opened_on: today - 400)
     @usd = zakat_account("Savings USD", opening: 4_000, currency: "USD", subtype: "savings", opened_on: today - 400)

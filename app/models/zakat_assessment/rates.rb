@@ -39,17 +39,26 @@ class ZakatAssessment::Rates
 
   SERIES_MARKER = "series".freeze
 
-  class << self
-    # Day-by-day quotes are only complete once a series covering the window
-    # has been asked for; a single quote for one day says nothing about the
-    # others. The fetch is recorded (in the database, so the web and worker
-    # processes agree), and a window ending in the last few days is asked
-    # again after 12 hours, when newer publications may exist.
-    def mark_series_fetched(base, from, to)
-      marker = ZakatRateQuote.find_or_initialize_by(provider: SERIES_MARKER, base: base, quote: TARGET, requested_on: from)
-      marker.update!(status: SERIES_MARKER, quoted_on: [ marker.quoted_on, to ].compact.max, rate: nil, retrieved_at: Time.current)
+  SeriesRequest = Data.define(:base, :from, :to, :coverage, :failure) do
+    def covered_through = coverage&.quoted_on
+    def covered? = covered_through.present? && covered_through >= to
+
+    def status
+      return :ready if covered?
+
+      failure ? :unavailable : :pending
     end
 
+    def fetch_due?(now: Time.current)
+      if failure && (coverage.nil? || failure.retrieved_at >= coverage.retrieved_at)
+        return false unless failure.refresh_due?(now: now)
+      end
+
+      !covered? || (to >= now.to_date - MAX_QUOTE_AGE_DAYS && coverage.retrieved_at <= now - 12.hours)
+    end
+  end
+
+  class << self
     def series_provider(key)
       "#{key}:series"
     end
@@ -58,11 +67,45 @@ class ZakatAssessment::Rates
       row.quoted_on.present? && row.quoted_on <= on && (on - row.quoted_on).to_i <= MAX_QUOTE_AGE_DAYS
     end
 
-    def series_fetched?(base, from, to)
-      marker = ZakatRateQuote.find_by(provider: SERIES_MARKER, base: base, quote: TARGET, requested_on: from, status: SERIES_MARKER)
-      return false if marker.nil? || marker.quoted_on.nil? || marker.quoted_on < to
+    def series_requests(bases, from:, to:)
+      retry_key = ZakatRateQuote.retry_provider(SERIES_MARKER)
+      markers = ZakatRateQuote.where(provider: [ SERIES_MARKER, retry_key ], base: bases, quote: TARGET, requested_on: from)
+        .index_by { |row| [ row.base, row.provider ] }
+      coverage = markers.values.select { |row| row.status == SERIES_MARKER && row.quoted_on }
+      # Older workers also marked empty replies as covered. Require at least
+      # one cached observation within each claimed window before using it.
+      first_observations = if coverage.any?
+        providers = ZakatAssessment::RateSource.source_keys.map { |key| series_provider(key) }
+        ZakatRateQuote.where(provider: providers, base: coverage.map(&:base), quote: TARGET, status: "ok",
+                             requested_on: from..coverage.map(&:quoted_on).max).group(:base).minimum(:requested_on)
+      else
+        {}
+      end
 
-      marker.retrieved_at > 12.hours.ago || to < Date.current - MAX_QUOTE_AGE_DAYS
+      bases.map do |base|
+        marker = markers[[ base, SERIES_MARKER ]]
+        first = first_observations[base]
+        marker = nil unless marker&.quoted_on && first && first <= marker.quoted_on
+        SeriesRequest.new(base: base, from: from, to: to, coverage: marker, failure: markers[[ base, retry_key ]])
+      end
+    end
+
+    def record_series_result(request, stored)
+      key = SERIES_MARKER
+      if stored.to_i.zero?
+        key = ZakatRateQuote.retry_provider(key)
+        status = stored.nil? ? "error" : "not_found"
+      else
+        status = SERIES_MARKER
+      end
+
+      marker = ZakatRateQuote.find_or_initialize_by(provider: key, base: request.base, quote: TARGET, requested_on: request.from)
+      marker.with_lock(requires_new: true) do
+        covered_through = [ marker.quoted_on, request.to ].compact.max if status == SERIES_MARKER
+        marker.update!(status: status, quoted_on: covered_through, retrieved_at: Time.current)
+      end
+    rescue ActiveRecord::RecordNotUnique
+      retry
     end
   end
 
@@ -74,6 +117,7 @@ class ZakatAssessment::Rates
     @provider_order = (source_keys + @series_sources.keys).each_with_index.to_h
     @cache = {}
     @direct_quotes = {}
+    @retry_keys = source_keys.index_with { |provider| ZakatRateQuote.retry_provider(provider) }
     @requested = Set.new
   end
 
@@ -90,9 +134,18 @@ class ZakatAssessment::Rates
       quote = @cache.fetch(pair)
       next if %i[same override].include?(quote.status)
 
+      on = pair.last
       direct = @direct_quotes.fetch(pair)
-      pair if quote.pending? || direct.empty? || direct.any?(&:refresh_due?)
+      pair if @source_keys.any? do |provider|
+        answer = direct[provider]
+        break true if ZakatRateQuote.fetch_due?(answer, direct[@retry_keys.fetch(provider)])
+        break false if answer && usable_on?(answer, on)
+      end
     end
+  end
+
+  def requested_quotes
+    @cache.slice(*@requested)
   end
 
   # A single date and a historical window run the same resolver against
@@ -103,9 +156,9 @@ class ZakatAssessment::Rates
     end
 
     rows = ZakatRateQuote.for_pair(base, TARGET)
-      .where(provider: @provider_order.keys, requested_on: (from - MAX_QUOTE_AGE_DAYS)..to).to_a
+      .where(provider: @provider_order.keys + @retry_keys.values, requested_on: (from - MAX_QUOTE_AGE_DAYS)..to).to_a
     direct = rows.reject { |row| @series_sources.key?(row.provider) }.group_by(&:requested_on)
-    dated = rows.select { |row| row.quoted_on == row.requested_on && usable_on?(row, row.requested_on) }
+    dated = rows.select { |row| @provider_order.key?(row.provider) && row.quoted_on == row.requested_on && usable_on?(row, row.requested_on) }
       .sort_by { |row| [ row.quoted_on, @provider_order.fetch(row.provider) ] }.uniq(&:quoted_on)
 
     index = 0
@@ -116,7 +169,7 @@ class ZakatAssessment::Rates
         index += 1
       end
       pair = [ base, on ]
-      @direct_quotes[pair] ||= direct.fetch(on, [])
+      @direct_quotes[pair] ||= direct.fetch(on, []).index_by(&:provider)
       @cache[pair] ||= resolve(base, on, @direct_quotes.fetch(pair), latest)
     end
   end
@@ -132,15 +185,16 @@ class ZakatAssessment::Rates
 
       # A usable answer for this request takes precedence over the series.
       # Some series repeat a price on days when nothing was published.
-      answers = direct.select(&:ok?).sort_by { |row| @provider_order.fetch(row.provider) }
+      responses = direct.values_at(*@source_keys).compact
+      answers = responses.select(&:ok?)
       selected = answers.find { |row| usable_on?(row, on) }
       selected ||= latest if latest && self.class.recent_enough?(latest, on)
       selected ||= answers.first
       return classify(selected, base, on) if selected
 
-      if direct.empty? || direct.size < @source_keys.size
+      if responses.size < @source_keys.size
         build(base, on, status: :pending)
-      elsif direct.all? { |row| row.status == "unsupported" }
+      elsif responses.all? { |row| row.status == "unsupported" }
         build(base, on, status: :unsupported)
       else
         build(base, on, status: :unavailable)
