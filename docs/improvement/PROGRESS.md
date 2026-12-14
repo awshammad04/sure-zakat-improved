@@ -352,6 +352,8 @@ Both ten-account paths saved 65 SQL queries and about 20 ms of median SQL time. 
 
 **Implementation commit** — `f91176e14188b9aec867cae9f89d6b99cebff066`, based on Task 08 closeout `1b6726ba6`.
 
+**Release verification commit** — `ef42f2309181751de3a5693e46fbd1faf796cbee`.
+
 ### Product decisions
 
 - Past Years explicitly states that payments and remaining amounts use **today as an inclusive payment cutoff**, independently of the saved report date and anniversary. Later payments can settle an earlier year's obligation. The year picker, selected year, manual-estimate years and unmatched payments share that cutoff. Rows after the cutoff are retained, not deleted.
