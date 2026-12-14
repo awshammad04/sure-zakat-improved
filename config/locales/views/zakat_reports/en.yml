@@ -20,22 +20,22 @@ en:
     verdicts:
       zakat_due:
         label: Zakat due
-        body: Due on %{date} under this method, from your recorded cash.
+        body: Due on %{date} under this method, from the verified inputs below.
       estimated:
         label: Estimated Zakat
-        body: An estimate, not a final amount. What makes it an estimate is listed below.
+        body: An estimate for the report date. Review the assumptions below before relying on it.
       hawl_in_progress:
         label: Hawl in progress
         body: Your lunar year completes on %{due_date}. Nothing is due before then.
       below_nisab:
         label: Below Nisab
-        body: Your eligible cash is below Nisab on this date, so no Zakat is due on it.
-        body_estimated: Your eligible cash is below the estimated Nisab on this date, so no Zakat is due on it.
+        body: Your eligible wealth is below Nisab on this date, so no Zakat is due on it.
+        body_estimated: Your eligible wealth is below the estimated Nisab on this date, so no Zakat is due on it.
       updating:
         label: Updating balances
         label_rates: Getting rates
-        body: Sure is still building balances for a recent change. This page updates by itself when they are ready.
-        body_rates: Getting the exchange rates and gold prices this report needs. This page updates by itself when they arrive.
+        body: Balances are being updated. No unverified amount is shown; this page refreshes when the update finishes.
+        body_rates: Getting dated exchange rates and gold prices. No amount is assumed while you wait; this page refreshes when they arrive.
       review_needed:
         label: Review needed
         body: A few details are missing before Sure can calculate. Nothing is assumed in the meantime.
@@ -46,6 +46,21 @@ en:
       known_so_far: Verified so far
       sync_account: Sync %{name}
       review_hawl: Review Hawl dates
+      review_inputs: Review inputs and sources
+      calculation: Calculation for this report date
+      category: Calculation
+      amount: Amount (%{currency})
+      scope_note: "Covers only the cash and assets included below, less eligible debts. This is a calculation aid; review unsupported assets or unsettled rulings with a qualified scholar."
+      conditions:
+        nisab_estimated: The Nisab is a gold-based estimate.
+        rate_estimated: A rate is estimated from earlier or historical data, or was entered by you.
+        hawl_manual_fx: A manual rate was used to estimate the Hawl.
+        hawl_unknown: The Hawl cannot yet be established from the records.
+        hawl_needs_confirmation: The Hawl still needs confirmation.
+        hawl_past_due: The Hawl completed on %{due_date}; this amount uses the later report date.
+        metal_price_entered: A metal price was entered by you.
+        interest_history_unknown: Interest timing is unknown, so the Hawl may have started earlier.
+        asset_hawl_unconfirmed: An asset's Hawl is unconfirmed.
     conditions:
       nisab_estimated: The Nisab is %{nisab}, not an official published figure.
       rate_estimated: A rate is estimated from earlier or historical data, or was entered by you.
@@ -530,7 +545,8 @@ en:
       from_sure: From Sure.
       added_by_you: Added by you.
     details:
-      heading: How this was calculated
+      heading: Inputs and methodology
+      estimate_heading: Why this is an estimate
       table_caption: How the Zakat for %{date} was worked out
       not_known: Not known yet
       not_worked_out: Not worked out yet

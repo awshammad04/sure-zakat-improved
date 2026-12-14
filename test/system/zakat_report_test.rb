@@ -47,6 +47,83 @@ class ZakatReportTest < ApplicationSystemTestCase
     assert_equal expected, element.evaluate_script("getComputedStyle(this.closest('.privacy-sensitive') || this).filter")
   end
 
+  test "date save feedback survives an intervening GET and concurrent refresh morphs" do
+    report_on = Date.current
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" }, as_of: report_on)
+    assessment.account_choices.create!(account: @land, included: false, purpose: "personal")
+    earlier = report_on - 2
+    visit zakat_report_past_years_path
+    click_on "Back to Zakat"
+    click_on "Change date"
+    within "[data-testid=zakat-date-form]" do
+      fill_in "Date", with: earlier
+    end
+    page.execute_script(<<~JS)
+      const intercept = (event) => {
+        if (event.target.action !== "redirect") return;
+        document.removeEventListener("turbo:before-stream-render", intercept);
+        const render = event.detail.render;
+        event.detail.render = async (stream) => {
+          await (await fetch(#{zakat_report_path.to_json}, { cache: "no-store" })).text();
+          window.zakatInterveningRead = true;
+          return render(stream);
+        };
+      };
+      document.addEventListener("turbo:before-stream-render", intercept);
+      Turbo.renderStreamMessage('<turbo-stream action="refresh"></turbo-stream>');
+    JS
+    within("[data-testid=zakat-date-form]") { click_on "Save date" }
+    assert_current_path zakat_report_path
+    assert_selector "[data-testid=zakat-as-of]", text: earlier.strftime("%-d %B %Y")
+    assert_equal earlier, assessment.reload.as_of_date
+    refute assessment.coverage_confirmed?
+    assert page.evaluate_script("window.zakatInterveningRead === true")
+    assert_text "Assessment date changed."
+    page.execute_script(<<~JS)
+      window.zakatFeedbackMorphed = false;
+      document.addEventListener("turbo:morph", () => { window.zakatFeedbackMorphed = true; }, { once: true });
+      Turbo.renderStreamMessage('<turbo-stream action="refresh"></turbo-stream>');
+    JS
+    wait_until { page.evaluate_script("window.zakatFeedbackMorphed") }
+    assert page.evaluate_script("window.zakatFeedbackMorphed")
+    assert_selector "#zakat-save-feedback[role=status]", text: "Assessment date changed."
+  end
+
+  test "the nearby calculation primary action and source disclosure work with a keyboard on desktop and phone" do
+    today = Date.current
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" }, as_of: today)
+    assessment.account_choices.create!(account: @land, included: false, purpose: "personal")
+    due_on = assessment.hijri_anniversary(today - 400)
+    fields = %w[as_of_date coverage_confirmed_on coverage_confirmed_account_ids debts_confirmed_on debts_confirmed_fingerprint]
+    saved = assessment.reload.attributes.slice(*fields)
+    [ [ 1400, 1000 ], [ 375, 812 ] ].each do |width, height|
+      page.driver.browser.manage.window.resize_to(width, height)
+      visit zakat_report_path
+      within "[data-testid=zakat-result]" do
+        assert_selector "[data-testid=zakat-calculation-summary]"
+        assert_selector "[data-testid=zakat-primary-action]", count: 1
+      end
+      assert_no_selector "#zakat-inputs", visible: true
+      tab_to("#zakat-details summary")
+      find("#zakat-details summary").send_keys(:space)
+      assert_selector "#zakat-inputs", text: "Why this is an estimate"
+      assert_selector "#zakat-inputs", text: "Exchange rates and gold price"
+      assert_operator page.evaluate_script("document.documentElement.scrollWidth - document.documentElement.clientWidth"), :<=, 0
+      if ENV["ZAKAT_SCREENSHOTS"].present?
+        page.execute_script("document.getElementById('zakat-result').scrollIntoView()")
+        page.save_screenshot(Rails.root.join("tmp/screenshots/task11_result_#{width}.png"))
+      end
+      visit zakat_report_path
+      tab_to("[data-testid='zakat-primary-action']")
+      find("[data-testid=zakat-primary-action]").send_keys(:enter)
+      assert_current_path zakat_report_past_years_path(year: due_on.iso8601)
+      assert_selector "#year-#{due_on.iso8601}"
+      find_link("Back to Zakat").send_keys(:enter)
+      assert_current_path zakat_report_path
+      assert_equal saved, assessment.reload.attributes.slice(*fields)
+    end
+  end
+
   test "privacy mode masks report and payment amounts through desktop mobile and keyboard navigation" do
     today = Date.current
     assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" }, as_of: today)
@@ -194,10 +271,13 @@ class ZakatReportTest < ApplicationSystemTestCase
       assert_selector "[data-testid=zakat-nisab-difference]", text: /Above Nisab by\s+1,134\.400 JOD/
       assert_text "Gold-based estimate"
     end
-    within "[data-testid=zakat-details]" do
-      assert_text "How this was calculated"
+    within "[data-testid=zakat-result]" do
       assert_selector "[data-testid=zakat-calc-base]", text: /Eligible wealth\s+8,134\.400 JOD/
       assert_selector "[data-testid=zakat-calc-zakat]", text: /Zakat at 2\.5%\s+203\.360 JOD/
+      assert_selector "[data-testid=zakat-primary-action]", count: 1
+    end
+    within "[data-testid=zakat-details]" do
+      assert_text "Inputs and methodology"
       assert_selector "[data-testid=zakat-inputs]", visible: :hidden # behind "See inputs and sources"
     end
     # Review past years: once, beside the day-by-day chart.
@@ -246,7 +326,7 @@ class ZakatReportTest < ApplicationSystemTestCase
         assert_selector "[data-testid=zakat-nisab-percent]", text: "0%" # 60 of 7,000
         assert_selector "[data-testid=zakat-nisab-difference]", text: /Short of Nisab by\s+6,940\.000 JOD/
       end
-      within("[data-testid=zakat-details]") { assert_selector "[data-testid=zakat-calc-zakat]", text: /None \(below Nisab\)/ }
+      within("[data-testid=zakat-result]") { assert_selector "[data-testid=zakat-calc-zakat]", text: /None \(below Nisab\)/ }
       assert_operator page.evaluate_script("document.documentElement.scrollWidth - document.documentElement.clientWidth"), :<=, 0
       if shots
         page.execute_script("document.getElementById('zakat-nisab').scrollIntoView()")
@@ -266,9 +346,9 @@ class ZakatReportTest < ApplicationSystemTestCase
         assert_selector "[data-testid=zakat-nisab-missing]", text: /Missing: Set how much of Savings USD is yours\./
         assert_link "Set share"
       end
-      within "[data-testid=zakat-details]" do
+      within "[data-testid=zakat-result]" do
         assert_selector "[data-testid=zakat-calc-cash]", text: /Cash\s+Not known yet/
-        assert_selector "[data-testid=zakat-calc-missing]", text: /Set how much of Savings USD is yours\./
+        assert_selector "[data-testid=zakat-reasons]", text: /Set how much of Savings USD is yours\./
         assert_link "Set share"
       end
       assert_operator page.evaluate_script("document.documentElement.scrollWidth - document.documentElement.clientWidth"), :<=, 0

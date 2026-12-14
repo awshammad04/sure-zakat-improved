@@ -10,7 +10,11 @@
 <% start = hawl.start_date %>
 <% due = hawl.due_date %>
 <%= render DS::Card.new(class: "gap-4", id: "zakat-hawl", data: { testid: "zakat-hawl" }) do %>
-  <h2 class="text-base font-medium text-primary"><%= t(".heading") %></h2>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2 class="text-base font-medium text-primary"><%= t(".heading") %></h2>
+    <%= render DS::Link.new(text: t("zakat_reports.result.review_hawl"), href: edit_zakat_report_hawl_path, variant: :secondary, size: :sm,
+                            frame: "drawer", data: { turbo_prefetch: false }) %>
+  </div>
 
   <% if start && due %>
     <% days = [ (due - start).to_i, 1 ].max %>

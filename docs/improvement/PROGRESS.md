@@ -418,12 +418,49 @@ Both ten-account paths saved 65 SQL queries and about 20 ms of median SQL time. 
 - The empty report performs at most two scoped existence reads for saved history. It does not reconstruct historical years to decide whether to show a navigation link; Past Years remains responsible for its existing calculations and review states.
 - The existing Task 11 date-save notice follow-up is unchanged.
 
+## Task 11 · Product design and result clarity
+
+**Status** — implemented and verified on 14 December 2026; awaiting implementation commit.
+
+**Implementation baseline** — Task 10 closeout `d05f87370`. The implementation SHA is recorded at stage closeout.
+
+### Product decisions
+
+- The result now contains the essential dated calculation, using `DS::Table`: counted categories, eligible debts, eligible wealth and the amount or its unavailable/not-due explanation. The report and effective Hawl dates remain distinct. The existing disclosure retains individual inputs, provenance, full estimate explanations, methodology and assumptions.
+- Missing-input instructions appear once, beside the result. The first actionable check is the primary action; the remaining fixes stay secondary. Other states have one primary next step using existing account, Hawl or Past Years flows. Completed-year links still open the effective anniversary without changing the saved report or confirmations. Hawl corrections remain available in the Hawl card.
+- Estimate reasons are short summaries near the amount, with their full explanation in the existing disclosure. Loading distinguishes balance updates from dated-rate retrieval and does not imply a verified amount. A brief scope note clarifies included wealth and unsettled rulings without introducing new policy or features.
+
+### Save-feedback investigation and architecture
+
+- A deterministic browser regression reproduced the recorded symptom on Task 10: the date was saved and date-specific confirmations reset, but **Assessment date changed.** disappeared. The test holds the save response's redirect while an intervening report GET consumes the one-time session flash. It also queues a refresh while the drawer is open.
+- Turbo saves now deliver feedback in their own response using `flash.now` and an update to a Zakat-only permanent status slot in the existing notification tray, followed by the existing redirect. A concurrent GET cannot steal that response-owned message. Subsequent refresh morphs retain the message until Sure's existing toast dismisses it.
+- The slot is available to all controllers using `ZakatReportScoped`, including direct date-form visits. Only this transient slot is permanent; report figures and inputs continue to refresh normally. Other pages and plain HTML redirect/flash behavior retain their existing handling. No new notification store, JavaScript controller, timer, global refresh suppression or stylesheet is introduced.
+- The summary reads existing evaluation results and formats them; it does not recalculate wealth, debts, FX, Nisab or Hawl. Snapshot isolation, conditional date reconciliation, payment cutoff, saved-history retention, privacy, query batching and rounding retain their Tasks 01–10 paths. No database or dependency changes are required.
+
+### Verification
+
+- **Reproduction and targeted fix** — the unmodified Task 10 browser case failed after verifying the saved date and cleared confirmation. The response-owned feedback version passed, including an intervening GET and a subsequent real Turbo refresh morph. Request coverage checks the response-owned message and absence of replayable flash.
+- New request coverage exercises one primary action for due, estimated, below-Nisab, in-progress, incomplete and updating assessments. Existing dated-summary, privacy, correction and historical-navigation assertions retain their financial checks while following the revised presentation.
+- Browser coverage retains complete account/property setup, privacy, saved-year navigation and confirmation journeys, and adds desktop/phone keyboard traversal of the result action and existing disclosure. Screenshots are captured from the verified Linux browser run for visual review.
+- **Focused Rails suite** — 229 tests and 7,844 assertions passed with zero failures, errors or skips, including the Tasks 01–10 regressions.
+- **Zakat browser suite** — eight tests and 217 assertions passed with zero failures, errors or skips. Coverage includes 1400-pixel desktop and 375-pixel phone layouts, keyboard activation of the primary action and disclosure, full setup/history/privacy journeys, and deterministic save-feedback concurrency. Visual review confirmed that the result and primary action precede the calculation and neither viewport has page-level horizontal overflow.
+- **Lint and security** — RuboCop passed for four Ruby files, ERB lint passed for eight templates, and Biome passed for all 169 JavaScript files. Brakeman reported zero errors and zero security warnings; the eight existing ignored warnings remain unchanged.
+- **Checkout and environment** — all 13 changed application, locale and test files, and all 71 cumulative application, configuration, schema and test files since `hackathon-baseline`, match the Linux checkout by SHA-256 after line-ending normalization. This comparison caught a stale Past Years template in the disposable checkout that rendered the feedback slot twice. The incomplete full run was stopped, the template restored from the repository and the affected browser suite rerun before restarting release verification. The verified disposable PostgreSQL, loopback Redis, Selenium, dependencies and existing databases are reused sequentially; no migrations or new environment setup were needed.
+- **Full Rails suite** — `bin/rails test --seed 49029` passed with **20,485 tests, 130,201 assertions, zero failures, zero errors and nine skips** in 540.25 seconds. The run used six workers and the verified Linux checkout, with disposable PostgreSQL and loopback Redis. The skip count matches Task 09. `git diff --check` also passed.
+
+### Trade-offs and remaining concerns
+
+- The result remains a report-date calculation. Opening a completed year still evaluates that anniversary separately; its amount can differ with dated balances, debts or rates. The page explains the distinction instead of substituting an anniversary amount into the current report.
+- Save feedback is transient and uses the existing toast lifetime. This change protects Zakat's Turbo save/redirect/refresh path without redesigning notification delivery elsewhere.
+- The expanded calculation increases the result card's height, especially on a phone. Its state, amount and primary action precede the summary; detailed methodology stays collapsed.
+- No new Zakat feature or financial ruling is added. Existing documented coverage limits and rate-recovery trade-offs continue to apply.
+
 ## Task 11 follow-up
 
 ### Intermittent Zakat date-save notice
 
-**Status** — pending investigation.
+**Status** — reproduced, fixed and verified in Task 11. The regression and complete Zakat browser suite pass, as does the final full Rails suite.
 
-- After browsing Past Years and returning to the Zakat report, the browser test saved an earlier date through **Change date**. The report displayed the new date and asked for confirmations for that date. The assertion for **Assessment date changed.** failed on the first run. [Historical navigation browser test](../../test/system/zakat_report_test.rb#L307)
+- After browsing Past Years and returning to the Zakat report, the browser test saved an earlier date through **Change date**. The report displayed the new date and asked for confirmations for that date. The assertion for **Assessment date changed.** failed on the first run. [Historical navigation browser test](../../test/system/zakat_report_test.rb#L387)
 - The first run used `DISABLE_PARALLELIZATION=true bin/rails test test/system/zakat_report_test.rb --seed 49029` and finished with four tests, 104 assertions, one failure, and zero errors or skips. The isolated case at `test/system/zakat_report_test.rb:202` passed with 23 assertions. The full Zakat browser rerun passed with four tests and 108 assertions using the original expectations.
-- The cause remains unconfirmed. Task 11 should trace notice delivery from the date drawer's Turbo response through the return to the report, while retaining the checks for the saved date and date-specific confirmations.
+- The original failure did not capture its concurrent-request timing. Task 11 now reproduces the same symptom with an intervening GET that consumes the session flash, and verifies response-owned feedback through the redirect and a later refresh morph. Checks for the saved date and date-specific confirmations remain in place.

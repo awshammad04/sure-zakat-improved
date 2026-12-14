@@ -1,0 +1,19 @@
+<%# locals: (evaluation:, result:) %>
+<div class="min-w-0 space-y-3 border-t border-subdued pt-4" data-testid="zakat-calculation-summary">
+  <h3 class="text-sm font-medium text-primary"><%= t("zakat_reports.result.calculation") %></h3>
+  <%= render DS::Table.new(rows: zakat_calculation_rows(evaluation), inset: true,
+                          label: t("zakat_reports.details.table_caption", date: zakat_gregorian(result.as_of)),
+                          row_opts: ->(row) { { data: { testid: "zakat-calc-#{row.key}" } } }, data: { testid: "zakat-calculation" }) do |table| %>
+    <% table.with_column(t("zakat_reports.result.category")) { |row| row.label } %>
+    <% table.with_column(t("zakat_reports.result.amount", currency: result.currency), numeric: true, class: "privacy-sensitive") { |row| row.value } %>
+  <% end %>
+  <div class="space-y-1 text-xs text-secondary" data-testid="zakat-calc-dates">
+    <p><%= t("zakat_reports.details.dates.report") %> · <%= zakat_date(result.as_of) %></p>
+    <% if result.hawl.due_date && result.hawl.due_date != result.as_of %>
+      <p data-testid="zakat-calc-hawl-date"><%= t(result.hawl.due_date < result.as_of ? "zakat_reports.details.dates.hawl_completed" : "zakat_reports.details.dates.hawl_completes") %> · <%= zakat_date(result.hawl.due_date) %></p>
+      <p><%= t(result.hawl.due_date < result.as_of ? "zakat_reports.details.dates.differ_past" : "zakat_reports.details.dates.differ_ahead",
+               hawl: zakat_short_date(result.hawl.due_date), report: zakat_short_date(result.as_of)) %></p>
+    <% end %>
+  </div>
+  <p class="text-xs text-secondary"><%= t("zakat_reports.result.scope_note") %></p>
+</div>

@@ -152,19 +152,69 @@ module ZakatReportsHelper
   end
 
   # A small button for a fix, the same everywhere it appears.
-  def zakat_fix_button(reason, css: nil)
+  def zakat_fix_button(reason, css: nil, primary: false)
     label, path, options = zakat_reason_fix(reason)
     return nil unless label
 
-    render DS::Link.new(text: label, href: path, variant: "outline", size: :sm, class: css, **(options || {}))
+    options = (options || {}).deep_merge(data: { testid: "zakat-primary-action" }) if primary
+    render DS::Link.new(text: label, href: path, variant: primary ? :primary : :outline,
+                       size: primary ? :md : :sm, class: css, **(options || {}))
   end
 
-  def zakat_condition_text(condition, evaluation)
+  def zakat_result_action(evaluation)
+    result = evaluation.result
+    label, path, options = case result.verdict
+    when :updating, :below_nisab
+      [ t("zakat_reports.show.update_accounts"), "#zakat-accounts", {} ]
+    when :review_needed
+      [ t("zakat_reports.result.review_inputs"), "#zakat-inputs", {} ]
+    else
+      if result.hawl.due_date && result.hawl.due_date <= result.as_of
+        label = result.hawl.due_date < result.as_of ? t("zakat_reports.conditions.view_due_date") : t("zakat_reports.hawl_chart.past_years")
+        [ label, zakat_report_past_years_path(year: result.hawl.due_date.iso8601), {} ]
+      else
+        [ t("zakat_reports.result.review_hawl"), edit_zakat_report_hawl_path, { data: { turbo_frame: "drawer", turbo_prefetch: false } } ]
+      end
+    end
+    render DS::Link.new(text: label, href: path, variant: :primary,
+                       **options.deep_merge(data: { testid: "zakat-primary-action" }))
+  end
+
+  def zakat_condition_text(condition, evaluation, concise: false)
     hawl = evaluation.result.hawl
-    t("zakat_reports.conditions.#{condition}",
+    scope = concise ? "result.conditions" : "conditions"
+    t("zakat_reports.#{scope}.#{condition}",
       due_date: hawl.due_date && zakat_date(hawl.due_date),
       start_date: hawl.start_date && zakat_date(hawl.start_date),
       nisab: t("zakat_reports.nisab.kinds.#{evaluation.nisab.kind || :gold_estimate}"))
+  end
+
+  ZakatCalculationRow = Data.define(:key, :label, :value)
+
+  def zakat_calculation_rows(evaluation)
+    result = evaluation.result
+    currency = result.currency
+    unknown = t("zakat_reports.details.not_known")
+    rows = zakat_wealth_parts(evaluation).each_with_index.map do |part, index|
+      value = part.amount ? "#{"+" if index.positive?}#{zakat_amount_text(part.amount, currency)}" : unknown
+      ZakatCalculationRow.new(key: part.key, label: t("zakat_reports.details.lines.#{part.key}"), value: value)
+    end
+    [ [ :debts, result.debt_total ], [ :base, result.base ] ].each do |key, amount|
+      fallback = key == :base ? t("zakat_reports.details.not_worked_out") : unknown
+      rows << ZakatCalculationRow.new(key: key, label: t("zakat_reports.details.lines.#{key}"),
+                                     value: amount ? zakat_amount_text(amount, currency, negative: key == :debts) : fallback)
+    end
+    amount = if result.amount
+      zakat_amount_text(result.amount, currency)
+    elsif result.verdict == :below_nisab
+      t("zakat_reports.details.zakat_none")
+    elsif result.verdict == :hawl_in_progress && result.hawl.due_date
+      t("zakat_reports.details.zakat_not_yet", date: zakat_short_date(result.hawl.due_date))
+    else
+      t("zakat_reports.details.not_worked_out")
+    end
+    rows << ZakatCalculationRow.new(key: :zakat,
+                                   label: t("zakat_reports.details.lines.zakat.#{result.verdict}", default: t("zakat_reports.details.lines.zakat.default")), value: amount)
   end
 
   # A line's last column: its JOD contribution, or one short reason.

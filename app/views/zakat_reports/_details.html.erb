@@ -1,101 +1,22 @@
 <%# locals: (evaluation:, result:) %>
-<%# How this was calculated: the arithmetic first, in a short table anyone
-    can scan (each counted category, debts deducted, eligible wealth and the
-    Zakat at 2.5%), with the report date beside it and, when the Hawl
-    completes on another day, that date and why the figures can differ.
-    When something is missing, each missing input with its fix. Everything
-    behind the figures (each account and asset in or out, dated rates, how
-    the Nisab was set, the Hijri convention, rules and sources) is under
-    "See inputs and sources". %>
 <% nisab = evaluation.nisab %>
 <% currency = ZakatAssessment::REPORT_CURRENCY %>
 <% as_of = @assessment.as_of_date %>
-<% hawl = result.hawl %>
-<% verdict = result.verdict %>
-<% ready = !verdict.in?(%i[updating review_needed]) %>
-<% parts = zakat_wealth_parts(evaluation) %>
-<% base = ready ? result.base : nil %>
-<% unknown = tag.span(t(".not_known"), class: "font-medium text-warning") %>
 <%= render DS::Card.new(class: "gap-4 scroll-mt-20", id: "zakat-details", data: { testid: "zakat-details" }) do %>
-  <h2 class="text-base font-medium text-primary"><%= t(".heading") %></h2>
-
-  <div class="@container">
-    <div class="grid gap-4 @2xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] @2xl:items-start">
-      <table class="w-full text-sm" data-testid="zakat-calculation">
-        <caption class="sr-only"><%= t(".table_caption", date: zakat_gregorian(as_of)) %></caption>
-        <tbody class="divide-y divide-subdued">
-          <% parts.each_with_index do |part, index| %>
-            <tr data-testid="zakat-calc-<%= part.key %>">
-              <th scope="row" class="py-1.5 pe-3 text-start font-normal text-secondary"><%= t(".lines.#{part.key}") %></th>
-              <td class="py-1.5 text-end tabular-nums text-primary privacy-sensitive">
-                <%= part.amount ? "#{"+" if index.positive?}#{zakat_amount_text(part.amount, currency)}" : unknown %>
-              </td>
-            </tr>
-          <% end %>
-          <tr data-testid="zakat-calc-debts">
-            <th scope="row" class="py-1.5 pe-3 text-start font-normal text-secondary"><%= t(".lines.debts") %></th>
-            <td class="py-1.5 text-end tabular-nums text-primary privacy-sensitive"><%= result.debt_total ? zakat_amount_text(result.debt_total, currency, negative: true) : unknown %></td>
-          </tr>
-          <tr data-testid="zakat-calc-base">
-            <th scope="row" class="py-2 pe-3 text-start font-medium text-primary"><%= t(".lines.base") %></th>
-            <td class="py-2 text-end font-medium tabular-nums text-primary privacy-sensitive"><%= base ? zakat_amount_text(base, currency) : tag.span(t(".not_worked_out"), class: "font-medium text-warning") %></td>
-          </tr>
-          <tr data-testid="zakat-calc-zakat">
-            <th scope="row" class="py-2 pe-3 text-start font-medium text-primary"><%= t(".lines.zakat.#{verdict}", default: t(".lines.zakat.default")) %></th>
-            <td class="py-2 text-end font-medium tabular-nums text-primary privacy-sensitive">
-              <% if result.amount %>
-                <%= zakat_amount_text(result.amount, currency) %>
-              <% elsif verdict == :below_nisab %>
-                <span class="text-secondary"><%= t(".zakat_none") %></span>
-              <% elsif verdict == :hawl_in_progress && hawl.due_date %>
-                <span class="text-secondary"><%= t(".zakat_not_yet", date: zakat_short_date(hawl.due_date)) %></span>
-              <% else %>
-                <span class="text-warning"><%= t(".not_worked_out") %></span>
-              <% end %>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div class="space-y-2 text-sm" data-testid="zakat-calc-dates">
-        <p class="flex flex-wrap items-baseline justify-between gap-x-3">
-          <span class="text-secondary"><%= t(".dates.report") %></span>
-          <span class="font-medium text-primary"><%= zakat_date(as_of) %></span>
-        </p>
-        <% if hawl.due_date && hawl.due_date != as_of %>
-          <p class="flex flex-wrap items-baseline justify-between gap-x-3" data-testid="zakat-calc-hawl-date">
-            <span class="text-secondary"><%= t(hawl.due_date < as_of ? ".dates.hawl_completed" : ".dates.hawl_completes") %></span>
-            <span class="font-medium text-primary"><%= zakat_date(hawl.due_date) %></span>
-          </p>
-          <p class="text-xs text-secondary"><%= t(hawl.due_date < as_of ? ".dates.differ_past" : ".dates.differ_ahead", hawl: zakat_short_date(hawl.due_date), report: zakat_short_date(as_of)) %></p>
-          <% if hawl.due_date < as_of %>
-            <%= render DS::Link.new(text: t(".dates.view_hawl_date"), variant: :secondary, size: :sm,
-                                    href: zakat_report_past_years_path(year: hawl.due_date.iso8601)) %>
-          <% end %>
-        <% end %>
-      </div>
-    </div>
-  </div>
-
-  <% if verdict == :review_needed && evaluation.reasons.any? %>
-    <div class="space-y-2" data-testid="zakat-calc-missing">
-      <h3 class="text-xs font-medium uppercase text-secondary"><%= t(".missing_heading") %></h3>
-      <ul class="space-y-2 text-sm">
-        <% evaluation.reasons.first(6).each do |reason| %>
-          <li class="flex flex-col gap-2 rounded-lg bg-surface-inset px-3 py-2.5 @lg:flex-row @lg:items-center @lg:justify-between @lg:gap-4">
-            <p class="flex min-w-0 items-start gap-2 text-primary">
-              <%= icon("circle-alert", size: "sm", color: "current", class: "mt-0.5 shrink-0 text-warning") %>
-              <span><%= zakat_reason_text(reason) %></span>
-            </p>
-            <%= zakat_fix_button(reason, css: "ms-6 shrink-0 self-start @lg:ms-0 @lg:self-auto") %>
-          </li>
-        <% end %>
-      </ul>
-    </div>
-  <% end %>
+  <h2 class="text-base font-medium text-primary"><%= t("zakat_reports.details.heading") %></h2>
 
   <%= render DS::Disclosure.new(title: t(".inputs"), align: :left, variant: :default) do %>
-    <div class="space-y-5 text-sm text-secondary" data-testid="zakat-inputs">
+    <div id="zakat-inputs" class="space-y-5 text-sm text-secondary" data-testid="zakat-inputs">
+      <% if result.verdict == :estimated && result.conditions.any? %>
+        <section class="space-y-2" data-testid="zakat-estimate-explanation">
+          <h3 class="text-sm font-medium text-primary"><%= t("zakat_reports.details.estimate_heading") %></h3>
+          <ul class="list-disc space-y-1 ps-5">
+            <% result.conditions.each do |condition| %>
+              <li><%= zakat_condition_text(condition, evaluation) %></li>
+            <% end %>
+          </ul>
+        </section>
+      <% end %>
       <section class="space-y-2">
         <h3 class="text-sm font-medium text-primary"><%= t(".counted_heading") %></h3>
         <% [ [ :cash, evaluation.account_lines ], [ :assets, evaluation.asset_lines ], [ :debts, evaluation.debt_lines ] ].each do |group, lines| %>

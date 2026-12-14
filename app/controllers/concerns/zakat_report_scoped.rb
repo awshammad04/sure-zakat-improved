@@ -45,8 +45,13 @@ module ZakatReportScoped
       url = zakat_report_path(anchor: anchor)
       respond_to do |format|
         format.turbo_stream do
-          messages.each { |key, message| flash[key] = message }
-          render turbo_stream: turbo_stream.action(:redirect, url)
+          # Deliver feedback with this save response. A concurrent refresh
+          # must not consume a one-time session flash before the redirect.
+          messages.each { |key, message| flash.now[key] = message }
+          render turbo_stream: [
+            turbo_stream.update("zakat-save-feedback", render_flash_notifications),
+            turbo_stream.action(:redirect, url)
+          ]
         end
         format.html { redirect_to url, **messages }
       end

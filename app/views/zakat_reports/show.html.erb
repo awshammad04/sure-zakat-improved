@@ -11,12 +11,8 @@
       </div>
     </div>
 
-    <% first_reason = evaluation.reasons.first %>
-    <% fix = first_reason && zakat_reason_fix(first_reason) %>
-    <% if fix %>
-      <%= render DS::Link.new(text: t(".review_details"), variant: "primary", icon: "list-checks", href: fix[1], **(fix[2] || {})) %>
-    <% elsif !evaluation.no_accounts? %>
-      <%= render DS::Link.new(text: t(".update_accounts"), variant: "outline", icon: "wallet", href: "#zakat-accounts") %>
+    <% unless evaluation.no_accounts? %>
+      <%= render DS::Link.new(text: t(".update_accounts"), variant: "secondary", icon: "wallet", href: "#zakat-accounts") %>
     <% end %>
   </header>
 

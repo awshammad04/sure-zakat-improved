@@ -42,24 +42,14 @@
         <li class="flex items-start gap-2">
           <%= icon("info", size: "sm", color: "current", class: "mt-0.5 shrink-0 text-secondary") %>
           <span>
-            <%= zakat_condition_text(condition, evaluation) %>
-            <% if condition == :hawl_past_due %>
-              <%= render DS::Link.new(text: t("zakat_reports.conditions.view_due_date"), variant: :default, class: "font-medium",
-                                      href: zakat_report_past_years_path(year: result.hawl.due_date.iso8601)) %>
-            <% end %>
+            <%= zakat_condition_text(condition, evaluation, concise: true) %>
           </span>
         </li>
       <% end %>
     </ul>
   <% end %>
 
-  <% if evaluation.hawl_info || result.conditions.intersect?(%i[hawl_unknown hawl_needs_confirmation]) %>
-    <div>
-      <%= render DS::Link.new(text: t("zakat_reports.result.review_hawl"), href: edit_zakat_report_hawl_path,
-                              frame: "drawer", data: { turbo_prefetch: false }) %>
-    </div>
-  <% end %>
-
+  <% primary_reason = evaluation.reasons.find { |reason| zakat_reason_fix(reason).present? } %>
   <% if result.verdict == :review_needed %>
     <%# One row per thing to do, each with its own button. A row goes away as
         soon as what it asks for is saved. %>
@@ -71,7 +61,7 @@
             <%= icon("circle-alert", size: "sm", color: "current", class: "mt-0.5 shrink-0 text-warning") %>
             <span><%= zakat_reason_text(reason) %></span>
           </p>
-          <%= zakat_fix_button(reason, css: "ms-6 shrink-0 self-start @lg:ms-0 @lg:self-auto") %>
+          <%= zakat_fix_button(reason, css: "ms-6 shrink-0 self-start @lg:ms-0 @lg:self-auto", primary: reason == primary_reason) %>
         </li>
       <% end %>
     </ul>
@@ -96,4 +86,10 @@
       <% end %>
     </div>
   <% end %>
+
+  <% unless result.verdict == :review_needed && primary_reason && shown.include?(primary_reason) %>
+    <div><%= zakat_result_action(evaluation) %></div>
+  <% end %>
+
+  <%= render "zakat_reports/calculation_summary", evaluation: evaluation, result: result %>
 <% end %>

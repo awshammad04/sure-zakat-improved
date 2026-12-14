@@ -16,7 +16,7 @@ including backdated edits and CSV imports.
 
 | | |
 |---|---|
-| Method | `PS-CASH-V2` (internal; shown only under **How this was calculated → See inputs and sources**, stored with each report). Reports saved under `PS-CASH-V1` are converted on their next read (§10). |
+| Method | `PS-CASH-V2` (internal; shown only under **Inputs and methodology → See inputs and sources**, stored with each report). Reports saved under `PS-CASH-V1` are converted on their next read (§10). |
 | Research reference | [`PS_Sure_Zakat_Research_AR_v0.4.md`](PS_Sure_Zakat_Research_AR_v0.4.md), revision `PS-ZAKAT-SOURCES-0.4` (Arabic, unchanged). It stays the foundation for the Palestinian method and the limits of each rule; §1 below lists where V2 goes beyond its P0 scope. |
 | Live-demo runbook | [`demo-runbook.md`](demo-runbook.md) |
 | Branch base | `we-promise/sure@fc0565524` |
@@ -665,28 +665,39 @@ The comparison with Nisab uses the unrounded base: **Above Nisab** when
 greater, **At Nisab** when equal (equality meets it), **Below Nisab**, or
 **Comparison unavailable**. Against an estimated Nisab it says so.
 
-**How this was calculated** (near the end of the page) starts with the
-arithmetic in a short table: each counted category, eligible debts
+**Calculation for this report date** sits inside the result card. Its
+existing arithmetic uses a short design-system table: each counted category, eligible debts
 deducted, **Eligible wealth** and the Zakat at 2.5% (or why there is none:
 below Nisab, not due before the Hawl completes, or not worked out yet). The
 report date sits beside it. A separate Hawl date is labelled with an
-explanation of why the figures can differ. For a completed year, **View the
-Hawl date** opens its calculation in Past Years. When something is missing,
-**What's missing** names each input with its fix. Each account,
+explanation of why the figures can differ. For a completed year, the result's
+primary action opens its calculation in Past Years. Missing-input checks appear once beside the
+result, with the first actionable check emphasized. Each account,
 asset and debt in or out, the dated rates, how the Nisab was set, the Hijri
 convention, the rules and their sources are behind **See inputs and
 sources**.
 
-The result card lists what makes an amount an estimate (*the Nisab is
-estimated from the price of gold*, with **View that date** when the Hawl
-completed before the report date). Under **How this was calculated → See
-inputs and sources**, every cash account, asset and debt is explained in
+The result card gives short reasons for uncertainty and a scope note. Its
+one primary action follows the assessment state: fix the first actionable
+check, inspect accounts while updating or below Nisab, review the Hawl while
+in progress, or open the completed year. **View that date** still opens the
+effective completion date when it precedes the report date. Full estimate
+explanations remain under **Inputs and methodology → See
+inputs and sources**. Every cash account, asset and debt is explained there in
 plain sentences: "You own 40% of this.", "Included because you hold it for
 resale.", "Excluded because you use it personally.", the balance or
 valuation and its date in the item's own currency, the rate with its source
 and date, and the JOD contribution. An item with something missing says
 **Not known yet** next to its fix (Set share, Add a valuation, Review
 debt…), never zero.
+
+Zakat drawer saves deliver their notice in the Turbo response itself, before
+visiting the report. The existing notification tray contains a Zakat-only
+permanent status slot, so a competing GET cannot consume the feedback and a
+refresh morph cannot erase it before the existing toast dismisses. The slot
+is present for all Zakat controllers, including directly opened date forms,
+and does not preserve the rest of the page or its financial figures. Plain
+HTML submissions retain the existing Rails redirect and flash behavior.
 
 | State | When (first match wins) |
 |---|---|
