@@ -146,13 +146,13 @@
           <p><%= t(".nisab_pending") %></p>
         <% when :published %>
           <% publication = nisab.publication %>
-          <p><%= t(".nisab_published", authority: t("zakat_reports.nisab.publishers.#{publication.key}"),
+          <p class="privacy-sensitive"><%= t(".nisab_published", authority: t("zakat_reports.nisab.publishers.#{publication.key}"),
                    amount: zakat_amount_text(publication.amount, publication.currency),
                    decided: zakat_gregorian(publication.decided_on), published: zakat_gregorian(publication.published_on),
                    from: zakat_gregorian(publication.applies_from), until: zakat_gregorian(publication.applies_until)) %></p>
           <p><%= zakat_external_link(t(".publication_link"), publication.url) %> · <%= zakat_external_link(t(".decision_link"), publication.decision_url) %></p>
         <% when :gold_estimate %>
-          <p><%= t(".nisab_gold", grams: ZakatAssessment::Nisab::GOLD_GRAMS,
+          <p class="privacy-sensitive"><%= t(".nisab_gold", grams: ZakatAssessment::Nisab::GOLD_GRAMS,
                    price: zakat_amount_text(nisab.gold_price_per_gram, ZakatAssessment::REPORT_CURRENCY),
                    ounce: zakat_amount_text(nisab.gold_quote.rate, ZakatAssessment::REPORT_CURRENCY),
                    grams_per_ounce: ZakatAssessment::Nisab::GRAMS_PER_TROY_OUNCE.to_s("F"),
@@ -162,7 +162,7 @@
           <p><%= t(".nisab_missing") %></p>
         <% end %>
         <% if nisab.kind != :published %>
-          <p class="text-xs" data-testid="zakat-details-nisab-reference"><%= t(".nisab_reference") %></p>
+          <p class="text-xs privacy-sensitive" data-testid="zakat-details-nisab-reference"><%= t(".nisab_reference") %></p>
         <% end %>
       </section>
 

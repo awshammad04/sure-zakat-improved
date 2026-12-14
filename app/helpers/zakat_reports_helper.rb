@@ -68,7 +68,7 @@ module ZakatReportsHelper
   def zakat_rate_text(quote)
     rate = number_with_precision(quote.rate, precision: 6, strip_insignificant_zeros: true, delimiter: ",")
     unit = quote.base == ZakatAssessment::Rates::GOLD ? t("zakat_reports.details.gold_unit") : "1 #{quote.base}"
-    tag.span("#{unit} = #{rate} #{ZakatAssessment::Rates::TARGET}", class: "whitespace-nowrap tabular-nums")
+    tag.span("#{unit} = #{rate} #{ZakatAssessment::Rates::TARGET}", class: "whitespace-nowrap tabular-nums privacy-sensitive")
   end
 
   def zakat_percent(fraction)

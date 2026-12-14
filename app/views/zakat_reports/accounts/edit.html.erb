@@ -55,7 +55,7 @@
         </div>
         <div class="<%= "hidden" unless @choice.interest_present? %>" data-zakat-form-target="conditional"
              data-show-for="zakat_account_choice[interest_status]" data-show-value="present">
-          <%= f.number_field :interest_amount, label: t(".interest.amount", currency: @account.currency), min: 0, step: "any", inputmode: "decimal" %>
+          <%= f.number_field :interest_amount, class: "privacy-sensitive privacy-sensitive-interactive", label: t(".interest.amount", currency: @account.currency), min: 0, step: "any", inputmode: "decimal" %>
           <p class="mt-1 px-1 text-xs text-secondary"><%= t(".interest.amount_hint") %></p>
         </div>
       </fieldset>

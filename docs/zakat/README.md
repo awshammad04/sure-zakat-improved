@@ -419,6 +419,12 @@ records show: a year completed before a later total depletion is kept. Zakat sta
 it was not paid then; ignorance removes the sin, not the obligation, and
 Zakat does not lapse with time (Dar al-Ifta fatwa 889, S06).
 
+When the report has no readable accounts, its empty card also offers the same
+**Review past years** link if that user's assessment has remembered Hawl dates,
+saved payments or manual estimates. A first visit without saved history keeps
+the single **Add account** action. The history check runs inside the existing
+report snapshot and only for the empty report.
+
 Each year is read from the same day-by-day records as the Hawl and the chart
 (`Evaluation#past_years`), so a backdated change recalculates it on the next
 view. Each shows:
@@ -716,6 +722,15 @@ USD account is **Review needed** with 6,000.000 JOD verified so far.
 - Rate queries carry only currency codes and dates.
 - Choices, debts and reports are deleted with the user (cascades); amounts
   use Sure's `privacy-sensitive` class.
+
+Zakat uses Sure's existing privacy toggle and persisted preference. Exact
+financial figures, including Nisab and rate figures, payment totals and remaining
+amounts, recorded payments, estimate figures and supporting notes, share previews
+and chart/table readouts follow the same blur behavior. Financial form inputs use
+the existing `privacy-sensitive-interactive` class so they remain editable with
+the pointer or keyboard. Labels, dates, year links and save/remove controls remain
+usable. Revealing amounts restores their existing precision immediately; privacy
+mode changes presentation rather than calculations or stored financial data.
 
 **Migration `20261205090000`** adds `zakat_account_choices`,
 `zakat_debt_items`, `zakat_rate_quotes` and the new report columns, and marks

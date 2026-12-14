@@ -36,7 +36,7 @@
         </fieldset>
 
         <div class="<%= "hidden" unless current == "correct" %> grid gap-3 sm:grid-cols-2" data-zakat-form-target="conditional" data-show-for="decision" data-show-value="correct">
-          <%= f.number_field :amount, label: t(".amount", currency: line.currency), min: 0, step: "any", inputmode: "decimal" %>
+          <%= f.number_field :amount, class: "privacy-sensitive privacy-sensitive-interactive", label: t(".amount", currency: line.currency), min: 0, step: "any", inputmode: "decimal" %>
           <%= f.number_field :share_percent, label: t(".share_percent"), min: 0, max: 100, step: "any", inputmode: "decimal" %>
         </div>
 

@@ -8,7 +8,8 @@
       <p class="text-sm text-secondary"><%= t(".body") %></p>
     </div>
   </div>
-  <div>
+  <div class="flex flex-wrap items-center gap-2">
     <%= render DS::Link.new(text: t(".add_account"), variant: "primary", icon: "plus", href: new_account_path(step: "method_select", classification: "asset", return_to: zakat_report_path), frame: :modal) %>
+    <%= render "zakat_reports/past_years_link" if @saved_past_years %>
   </div>
 <% end %>

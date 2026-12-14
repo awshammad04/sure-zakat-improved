@@ -251,6 +251,10 @@ class ZakatAssessment < ApplicationRecord
     review
   end
 
+  def saved_past_years?
+    known_hawl_year_dates.present? || payments.exists? || past_year_estimates.exists?
+  end
+
   def evaluation(today: local_today, include_past_years: true)
     source_keys = ZakatAssessment::RateSource.source_keys
     read_snapshot do |assessment|

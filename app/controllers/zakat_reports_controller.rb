@@ -8,6 +8,7 @@ class ZakatReportsController < ApplicationController
   def show
     zakat_evaluation do |evaluation|
       @unsupported_accounts = ZakatAssessment.unsupported_owned_accounts_for(evaluation.assessment.user).alphabetically.to_a
+      @saved_past_years = evaluation.assessment.saved_past_years? if evaluation.no_accounts?
     end
     enqueue_zakat_rates
   end

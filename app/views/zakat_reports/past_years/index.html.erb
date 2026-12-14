@@ -54,7 +54,7 @@
                     <span class="block text-xs text-secondary"><%= t(".switcher.none_due") %></span>
                   <% else %>
                     <% percent = [ (paid * 100 / due).floor, 100 ].min %>
-                    <span class="block h-1.5 rounded-full bg-gray-500/20" aria-hidden="true">
+                    <span class="block h-1.5 rounded-full bg-gray-500/20 privacy-sensitive" aria-hidden="true">
                       <span class="block h-1.5 rounded-full bg-green-600" style="width: <%= percent %>%"></span>
                     </span>
                     <span class="flex justify-between gap-2 text-xs tabular-nums privacy-sensitive">
@@ -116,11 +116,11 @@
         <%= hidden_field_tag "zakat_past_year[hawl_dates_revision]", @assessment.hawl_dates_revision, id: nil %>
         <div class="grid gap-3 @md:grid-cols-2">
           <%= f.date_field :hawl_end_on, label: t(".estimate_end"), max: @assessment.as_of_date.iso8601, required: true %>
-          <%= f.number_field :wealth, label: t(".estimate_wealth"), min: 0, step: "any", inputmode: "decimal", required: true %>
-          <%= f.number_field :debts, label: t(".estimate_debts"), min: 0, step: "any", inputmode: "decimal" %>
-          <%= f.number_field :nisab, label: t(".estimate_nisab"), min: 0, step: "any", inputmode: "decimal" %>
+          <%= f.number_field :wealth, class: "privacy-sensitive privacy-sensitive-interactive", label: t(".estimate_wealth"), min: 0, step: "any", inputmode: "decimal", required: true %>
+          <%= f.number_field :debts, class: "privacy-sensitive privacy-sensitive-interactive", label: t(".estimate_debts"), min: 0, step: "any", inputmode: "decimal" %>
+          <%= f.number_field :nisab, class: "privacy-sensitive privacy-sensitive-interactive", label: t(".estimate_nisab"), min: 0, step: "any", inputmode: "decimal" %>
         </div>
-        <%= f.text_area :basis, label: t(".estimate_basis"), rows: 2, maxlength: 500, required: true, placeholder: t(".estimate_basis_placeholder") %>
+        <%= f.text_area :basis, class: "privacy-sensitive privacy-sensitive-interactive", label: t(".estimate_basis"), rows: 2, maxlength: 500, required: true, placeholder: t(".estimate_basis_placeholder") %>
         <div class="flex justify-end">
           <%= render DS::Button.new(text: t(".save_estimate"), type: :submit, variant: :success) %>
         </div>

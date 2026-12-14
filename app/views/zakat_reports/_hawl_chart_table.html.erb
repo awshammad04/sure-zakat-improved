@@ -5,6 +5,6 @@
     <span class="block text-secondary"><%= zakat_hijri(point.date) %></span>
   <% end %>
   <% table.with_column(t("zakat_reports.hawl_chart.table.wealth"), numeric: true, class: "privacy-sensitive") { |point| zakat_amount(point.wealth, currency) } %>
-  <% table.with_column(t("zakat_reports.hawl_chart.table.nisab"), numeric: true) { |point| zakat_amount(point.nisab, currency) } %>
+  <% table.with_column(t("zakat_reports.hawl_chart.table.nisab"), numeric: true, class: "privacy-sensitive") { |point| zakat_amount(point.nisab, currency) } %>
   <% table.with_column(t("zakat_reports.hawl_chart.table.compared"), numeric: true, class: "privacy-sensitive") { |point| zakat_hawl_chart_comparison(point, currency) } %>
 <% end %>

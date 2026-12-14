@@ -32,7 +32,7 @@
           <% end %>
         </div>
         <% if ZakatAccountChoice::LIVESTOCK.include?(kind) %>
-          <%= f.number_field :head_count, label: t("zakat_reports.assets.new.head_count"), min: 1, step: 1, required: true %>
+          <%= f.number_field :head_count, class: "privacy-sensitive privacy-sensitive-interactive", label: t("zakat_reports.assets.new.head_count"), min: 1, step: 1, required: true %>
         <% end %>
       <% end %>
 

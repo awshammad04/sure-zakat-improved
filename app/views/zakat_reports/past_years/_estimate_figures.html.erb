@@ -7,7 +7,7 @@
     <span class="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning"><%= t("zakat_reports.past_years.estimate.badge") %></span>
     <%= t(applies ? "zakat_reports.past_years.estimate.yours" : "zakat_reports.past_years.estimate.saved") %>
   </p>
-  <p class="text-sm text-secondary"><span class="text-primary"><%= t("zakat_reports.past_years.estimate.basis") %></span> <%= estimate.basis %></p>
+  <p class="text-sm text-secondary"><span class="text-primary"><%= t("zakat_reports.past_years.estimate.basis") %></span> <span class="privacy-sensitive"><%= estimate.basis %></span></p>
   <dl class="rounded-lg bg-surface-inset text-sm">
     <% [ [ :wealth, estimate.wealth ], [ :debts_total, -estimate.debts ], [ :base, estimate.base ], [ :nisab, estimate.nisab ], [ :due, due ] ].each do |key, amount| %>
       <% testid = ("zakat-past-year-due" if applies && key == :due) %>

@@ -25,6 +25,111 @@ class ZakatReportTest < ApplicationSystemTestCase
     sign_in zakat_user
   end
 
+  def set_privacy_mode(active)
+    toggle = find("button[data-action='click->privacy-mode#toggle']", match: :first)
+    toggle.send_keys(:enter) if toggle["aria-pressed"] != active.to_s
+    assert_selector "html#{active ? '.privacy-mode' : ':not(.privacy-mode)'}", visible: :all
+  end
+
+  def tab_to(selector)
+    80.times do
+      return if page.evaluate_script("document.activeElement.matches(#{selector.to_json})")
+
+      page.driver.browser.action.send_keys(:tab).perform
+    end
+    flunk "Keyboard could not reach #{selector}"
+  end
+
+  def assert_privacy_filter(selector, active: true)
+    element = find(selector, visible: :all, match: :first)
+    expected = active ? "blur(8px)" : "none"
+    wait_until { element.evaluate_script("getComputedStyle(this.closest('.privacy-sensitive') || this).filter") == expected }
+    assert_equal expected, element.evaluate_script("getComputedStyle(this.closest('.privacy-sensitive') || this).filter")
+  end
+
+  test "privacy mode masks report and payment amounts through desktop mobile and keyboard navigation" do
+    today = Date.current
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" }, as_of: today)
+    assessment.account_choices.create!(account: @land, included: false, purpose: "personal")
+    end_on = assessment.hijri_anniversary(today - 400)
+    assessment.payments.create!(hawl_end_on: end_on, amount: 50, paid_on: today)
+    assessment.past_year_estimates.create!(hawl_end_on: end_on, wealth: 8_000, nisab: 7_000, basis: "8,000 JOD on statement")
+    older = today - 800
+    assessment.past_year_estimates.create!(hawl_end_on: older, wealth: 8_000, basis: "Partial statement")
+    assessment.payments.create!(hawl_end_on: older, amount: 25, paid_on: today)
+    saved = [ assessment.payments.order(:id).map(&:attributes), assessment.past_year_estimates.order(:id).map(&:attributes) ]
+
+    [ [ 1400, 1000 ], [ 375, 812 ] ].each do |width, height|
+      page.driver.browser.manage.window.resize_to(width, height)
+      visit zakat_report_path
+      set_privacy_mode(true)
+      assert_privacy_filter("[data-testid=zakat-amount]")
+      assert_privacy_filter("[data-testid=zakat-nisab-amount] dd")
+      chart = find("[data-zakat-hawl-chart-target=canvas] svg")
+      chart.send_keys(:arrow_left)
+      assert_selector ".chart-tooltip", text: "Wealth before debts"
+      assert_privacy_filter(".chart-tooltip")
+      assert_privacy_filter("svg g.privacy-sensitive")
+
+      click_on "Review past years"
+      assert_selector "html.privacy-mode", visible: :all
+      assert_privacy_filter("[data-testid=zakat-payment-totals]")
+      assert_privacy_filter("[data-testid=zakat-past-year-due] dd")
+      assert_privacy_filter("[data-testid=zakat-past-year-nisab] dd")
+      input = find("input[name='zakat_payment[amount]']")
+      assert_privacy_filter("input[name='zakat_payment[amount]']")
+      assert_equal "auto", input.evaluate_script("getComputedStyle(this).pointerEvents")
+      input.set("17.25")
+      assert_equal "17.25", input.value
+      assert_button "Record payment", disabled: false
+
+      click_on "Year to #{older.strftime('%-d %B %Y')}"
+      assert_privacy_filter("[data-testid=zakat-payment-status] .privacy-sensitive")
+      assert_privacy_filter("[data-testid=zakat-payment-totals]")
+      page.refresh
+      assert_selector "html.privacy-mode", visible: :all
+      assert_privacy_filter("[data-testid=zakat-payment-totals]")
+      set_privacy_mode(false)
+      assert_privacy_filter("[data-testid=zakat-payment-totals]", active: false)
+      assert_operator page.evaluate_script("document.documentElement.scrollWidth - document.documentElement.clientWidth"), :<=, 0
+    end
+    assert_equal saved, [ assessment.payments.order(:id).map(&:attributes), assessment.past_year_estimates.order(:id).map(&:attributes) ]
+  end
+
+  test "an empty report offers saved years with usable desktop mobile and keyboard links" do
+    [ @cash, @usd, @land ].each(&:destroy!)
+    visit zakat_report_path
+    assert_selector "[data-testid=zakat-empty]"
+    assert_no_selector "[data-testid=zakat-past-years-link]"
+    assessment = zakat_user.reload.zakat_assessment
+    older, newer = Date.current - 800, Date.current - 400
+    [ older, newer ].each do |end_on|
+      assessment.past_year_estimates.create!(hawl_end_on: end_on, wealth: 8_000, nisab: 7_000, basis: "Saved statement")
+    end
+    assessment.payments.create!(hawl_end_on: older, amount: 50, paid_on: Date.current)
+    saved = [ assessment.payments.map(&:attributes), assessment.past_year_estimates.order(:id).map(&:attributes) ]
+
+    [ [ 1400, 1000 ], [ 375, 812 ] ].each do |width, height|
+      page.driver.browser.manage.window.resize_to(width, height)
+      visit zakat_report_path
+      assert_selector "[data-testid=zakat-empty] [data-testid=zakat-past-years-link]", count: 1
+      tab_to("[data-testid='zakat-past-years-link']")
+      find("[data-testid=zakat-past-years-link]").send_keys(:enter)
+      assert_current_path zakat_report_past_years_path
+      earlier_path = zakat_report_past_years_path(year: older.iso8601)
+      selector = "a[data-testid='zakat-year-option'][href='#{earlier_path}']"
+      tab_to(selector)
+      find(selector).send_keys(:enter)
+      assert_current_path earlier_path
+      assert_selector "[data-testid=zakat-year-panel]", text: "Paid: 50.000 JOD"
+      assert_operator page.evaluate_script("document.documentElement.scrollWidth - document.documentElement.clientWidth"), :<=, 0
+      find_link("Back to Zakat").send_keys(:enter)
+      assert_current_path zakat_report_path
+      assert_selector "[data-testid=zakat-empty]"
+    end
+    assert_equal saved, [ assessment.payments.map(&:attributes), assessment.past_year_estimates.order(:id).map(&:attributes) ]
+  end
+
   test "answers account and property details on the report and reaches an estimate in JOD" do
     visit reports_path
     click_on "Zakat"

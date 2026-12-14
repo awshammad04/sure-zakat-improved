@@ -14,7 +14,7 @@
   <p class="text-sm text-secondary"><%= t("zakat_reports.debts.form.intro", date: zakat_date(@assessment.as_of_date)) %></p>
   <%= f.text_field :name, label: t("zakat_reports.debts.form.name"), required: true, maxlength: 120 %>
   <div class="grid gap-3 sm:grid-cols-2">
-    <%= f.number_field :amount, label: t("zakat_reports.debts.form.amount"), min: 0, step: "any", inputmode: "decimal", required: true %>
+    <%= f.number_field :amount, class: "privacy-sensitive privacy-sensitive-interactive", label: t("zakat_reports.debts.form.amount"), min: 0, step: "any", inputmode: "decimal", required: true %>
     <%= f.text_field :currency, label: t("zakat_reports.debts.form.currency"), maxlength: 3, required: true, autocapitalize: "characters" %>
   </div>
   <%= render "zakat_reports/date_input", form: f, attribute: :due_on, value: debt.due_on, label: t("zakat_reports.debts.form.due_on"),

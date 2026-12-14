@@ -11,7 +11,7 @@
     <%= form.number_field :share_percent, label: t("zakat_reports.shares.percent"), min: 0, max: 100, step: "any", inputmode: "decimal",
                           value: (fraction && number_with_precision(fraction * 100, precision: 4, strip_insignificant_zeros: true)),
                           data: { zakat_share_target: "percent", action: "input->zakat-share#fromPercent" } %>
-    <%= form.number_field :share_amount, label: t("zakat_reports.shares.amount"), min: 0, step: "any", inputmode: "decimal",
+    <%= form.number_field :share_amount, class: "privacy-sensitive privacy-sensitive-interactive", label: t("zakat_reports.shares.amount"), min: 0, step: "any", inputmode: "decimal",
                           value: (amount && number_with_precision(amount, precision: 3, strip_insignificant_zeros: true)),
                           disabled: base_jod.nil?,
                           data: { zakat_share_target: "amount", action: "input->zakat-share#fromAmount" } %>
@@ -23,6 +23,6 @@
   <% if base_jod.nil? %>
     <p class="text-xs text-secondary"><%= t("zakat_reports.shares.no_value") %></p>
   <% else %>
-    <p class="text-xs text-secondary"><%= t("zakat_reports.shares.of_value", value: zakat_amount_text(base_jod, ZakatAssessment::REPORT_CURRENCY)) %></p>
+    <p class="text-xs text-secondary privacy-sensitive"><%= t("zakat_reports.shares.of_value", value: zakat_amount_text(base_jod, ZakatAssessment::REPORT_CURRENCY)) %></p>
   <% end %>
 </div>

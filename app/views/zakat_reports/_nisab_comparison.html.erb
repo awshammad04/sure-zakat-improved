@@ -84,7 +84,7 @@
           </div>
           <div class="flex items-center justify-between gap-3 px-3 py-1.5" data-testid="zakat-nisab-amount">
             <dt class="text-secondary"><%= t(".figures.threshold") %></dt>
-            <dd class="font-medium text-primary tabular-nums"><%= threshold ? zakat_amount_text(threshold, currency) : t(".not_known") %></dd>
+            <dd class="font-medium text-primary tabular-nums privacy-sensitive"><%= threshold ? zakat_amount_text(threshold, currency) : t(".not_known") %></dd>
           </div>
           <div class="flex items-center justify-between gap-3 px-3 py-1.5" data-testid="zakat-nisab-difference">
             <% if difference %>
@@ -122,7 +122,7 @@
     <% when :published %>
       <%= t(".source.published") %> · <%= zakat_external_link(zakat_short_date(nisab.publication.published_on), nisab.publication.url) %>
     <% when :gold_estimate %>
-      <span data-testid="zakat-nisab-formula"><%= t(".source.gold", date: (nisab.gold_quote&.quoted_on ? zakat_short_date(nisab.gold_quote.quoted_on) : t(".not_known")),
+      <span class="privacy-sensitive" data-testid="zakat-nisab-formula"><%= t(".source.gold", date: (nisab.gold_quote&.quoted_on ? zakat_short_date(nisab.gold_quote.quoted_on) : t(".not_known")),
                                                                   price: (nisab.gold_price_per_gram ? zakat_amount_text(nisab.gold_price_per_gram, currency) : t(".not_known"))) %></span>
     <% else %>
       <%= t(".source.missing") %>
@@ -130,7 +130,7 @@
   </p>
   <% if nisab.reference %>
     <p class="-mt-2 text-xs text-secondary" data-testid="zakat-nisab-reference">
-      <%= t(".source.reference", amount: zakat_amount_text(nisab.reference.amount, nisab.reference.currency)) %>
+      <span class="privacy-sensitive"><%= t(".source.reference", amount: zakat_amount_text(nisab.reference.amount, nisab.reference.currency)) %></span>
       · <%= zakat_external_link(zakat_short_date(nisab.reference.published_on), nisab.reference.url) %>
     </p>
   <% end %>

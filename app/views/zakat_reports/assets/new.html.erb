@@ -36,16 +36,16 @@
         <% if @asset.metal? %>
           <%= render "zakat_reports/assets/metal_fields", form: f, kind: kind %>
           <div class="grid gap-3 sm:grid-cols-2">
-            <%= f.number_field :value, label: t(".metal_value"), min: 0, step: "any", inputmode: "decimal" %>
+            <%= f.number_field :value, class: "privacy-sensitive privacy-sensitive-interactive", label: t(".metal_value"), min: 0, step: "any", inputmode: "decimal" %>
             <%= f.date_field :valued_on, label: t(".valued_on"), max: @assessment.as_of_date.iso8601, required: true %>
           </div>
           <p class="-mt-3 px-1 text-xs text-secondary"><%= t(".metal_value_hint") %></p>
         <% else %>
           <% if @asset.livestock? %>
-            <%= f.number_field :head_count, label: t(".head_count"), min: 1, step: 1, required: true %>
+            <%= f.number_field :head_count, class: "privacy-sensitive privacy-sensitive-interactive", label: t(".head_count"), min: 1, step: 1, required: true %>
           <% end %>
           <div class="grid gap-3 sm:grid-cols-[1fr_6rem]">
-            <%= f.number_field :value, label: t(".value"), min: 0, step: "any", inputmode: "decimal", required: true %>
+            <%= f.number_field :value, class: "privacy-sensitive privacy-sensitive-interactive", label: t(".value"), min: 0, step: "any", inputmode: "decimal", required: true %>
             <%= f.text_field :currency, label: t(".currency"), maxlength: 3, required: true, autocapitalize: "characters" %>
           </div>
           <p class="-mt-3 px-1 text-xs text-secondary" data-testid="zakat-asset-value-hint"><%= t(".value_hint") %></p>

@@ -42,6 +42,80 @@ class ZakatReportsControllerTest < ActionDispatch::IntegrationTest
     chart
   end
 
+  def assert_private_zakat_amounts(selector)
+    css_select(selector).each do |section|
+      section.xpath(".//text()").select { |node| node.text.match?(/\d[\d,.]*\s+(?:JOD|USD)\b/) }.each do |node|
+        assert node.ancestors.any? { |parent| parent["class"].to_s.split.include?("privacy-sensitive") },
+               "Unmasked financial text: #{node.text.strip}"
+      end
+    end
+  end
+
+  test "an empty report keeps first use simple and offers only its own saved history" do
+    @cash.destroy!
+    @usd.destroy!
+    assessment = zakat_report({})
+    other = ZakatAssessment.create!(user: users(:family_admin), as_of_date: AS_OF)
+    other.payments.create!(hawl_end_on: AS_OF, amount: 75, paid_on: TODAY)
+
+    get zakat_report_path
+    assert_select "[data-testid='zakat-empty']", 1
+    assert_select "[data-testid='zakat-past-years-link']", 0
+    assert_select "[data-testid='zakat-empty'] a[href=?]", new_account_path(step: "method_select", classification: "asset", return_to: zakat_report_path)
+
+    assessment.update!(known_hawl_year_dates: { AS_OF.iso8601 => HAWL_START.iso8601 })
+    get zakat_report_path
+    assert_select "[data-testid='zakat-empty'] a[href=?]", zakat_report_past_years_path, text: "Review past years"
+
+    assessment.update!(known_hawl_year_dates: {})
+    payment = assessment.payments.create!(hawl_end_on: AS_OF, amount: 50, paid_on: TODAY)
+    get zakat_report_path
+    assert_select "[data-testid='zakat-past-years-link']", 1
+    get zakat_report_past_years_path
+    assert_select "[data-testid='zakat-unmatched-payments']", text: /50\.000 JOD/
+
+    payment.destroy!
+    assessment.past_year_estimates.create!(hawl_end_on: AS_OF, wealth: 8_000, nisab: 7_000, basis: "Savings book")
+    get zakat_report_path
+    assert_select "[data-testid='zakat-past-years-link']", 1
+    get zakat_report_past_years_path
+    assert_select "[data-testid='zakat-past-year-due']", text: /200\.000 JOD/
+  end
+
+  test "report and Past Years protect financial text while payment and year controls remain interactive" do
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" })
+    assessment.payments.create!(hawl_end_on: AS_OF, amount: 50, paid_on: TODAY, note: "50 JOD paid")
+    assessment.past_year_estimates.create!(hawl_end_on: AS_OF, wealth: 8_000, nisab: 7_000, basis: "8,000 JOD on statement")
+    get zakat_report_path
+    assert_private_zakat_amounts("[data-testid='zakat-report']")
+
+    get zakat_report_past_years_path(year: AS_OF)
+    assert_private_zakat_amounts("[data-testid='zakat-past-years']")
+    assert_select "[data-testid='zakat-payment-totals'].privacy-sensitive", text: /Paid: 50\.000 JOD.*Remaining: 170\.900 JOD/
+    assert_select "[data-testid='zakat-payment-form'] input[name='zakat_payment[amount]'].privacy-sensitive-interactive", 1
+    assert_select "a[data-testid='zakat-year-option'].privacy-sensitive", 0
+    assert_select "[data-testid='zakat-payment-form'] button.privacy-sensitive", 0
+
+    estimate_end = HAWL_START - 10
+    assessment.past_year_estimates.create!(hawl_end_on: estimate_end, wealth: 8_000, basis: "Partial statement")
+    assessment.payments.create!(hawl_end_on: estimate_end, amount: 25, paid_on: TODAY)
+    get zakat_report_past_years_path(year: estimate_end)
+    assert_select "[data-testid='zakat-payment-status'] .privacy-sensitive", text: /Paid so far: 25\.000 JOD/
+    assert_private_zakat_amounts("[data-testid='zakat-past-years']")
+  end
+
+  test "share and manual debt drawers protect amounts without disabling their inputs" do
+    assessment = zakat_report({ @cash => "all_mine", @usd => "all_mine" })
+    get edit_zakat_report_account_path(@usd)
+    assert_private_zakat_amounts("[data-testid='zakat-account-form']")
+    assert_select "input[name='zakat_account_choice[share_amount]'].privacy-sensitive.privacy-sensitive-interactive:not([disabled])", 1
+    assert_select "input[name='zakat_account_choice[interest_amount]'].privacy-sensitive.privacy-sensitive-interactive", 1
+
+    debt = assessment.debt_items.create!(kind: "manual", name: "Rent", amount: 100, currency: "JOD", due_on: AS_OF)
+    get edit_zakat_report_debt_path(debt)
+    assert_select "input[name='zakat_debt_item[amount]'].privacy-sensitive.privacy-sensitive-interactive:not([disabled])", 1
+  end
+
   test "the Reports page links to the Zakat report" do
     get reports_path
     assert_response :success

@@ -77,7 +77,7 @@
         <% amounts.each do |key, amount| %>
           <div class="flex items-center justify-between gap-3 px-3 py-1.5" data-testid="zakat-past-year-<%= key %>">
             <dt class="text-secondary"><%= t("zakat_reports.past_years.year.lines.#{key}") %></dt>
-            <dd class="font-medium text-primary <%= "privacy-sensitive" unless key == :nisab %>">
+            <dd class="font-medium text-primary privacy-sensitive">
               <%= amount.nil? && key == :due ? t("zakat_reports.past_years.year.not_worked_out") : zakat_amount(amount, currency) %>
             </dd>
           </div>
@@ -85,7 +85,7 @@
       </dl>
       <p class="text-xs text-secondary">
         <%= t("zakat_reports.past_years.year.nisab_#{year.nisab_kind}") if year.nisab_kind %>
-        <% if year.gold_per_gram %> · <%= t("zakat_reports.past_years.year.gold", price: zakat_amount_text(year.gold_per_gram, currency)) %><% end %>
+        <% if year.gold_per_gram %><span class="privacy-sensitive"> · <%= t("zakat_reports.past_years.year.gold", price: zakat_amount_text(year.gold_per_gram, currency)) %></span><% end %>
       </p>
       <% if year.quotes.any? %>
         <ul class="space-y-1 text-xs text-secondary" data-testid="zakat-past-year-quotes">

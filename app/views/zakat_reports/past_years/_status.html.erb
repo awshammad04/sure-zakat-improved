@@ -18,7 +18,7 @@
     </span>
   <% elsif paid.positive? %>
     <span class="inline-flex items-center gap-1.5 rounded-full bg-surface-inset px-2.5 py-1 text-xs font-medium text-secondary" data-testid="zakat-payment-status">
-      <%= t("zakat_reports.past_years.status.paid_so_far", amount: zakat_amount_text(paid, currency)) %>
+      <span class="privacy-sensitive"><%= t("zakat_reports.past_years.status.paid_so_far", amount: zakat_amount_text(paid, currency)) %></span>
     </span>
   <% end %>
 </div>

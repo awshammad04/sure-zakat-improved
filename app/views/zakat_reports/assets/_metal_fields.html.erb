@@ -4,14 +4,14 @@
     gold price). The metal thresholds are shown for reference. %>
 <div class="space-y-3 rounded-lg bg-surface-inset p-3">
   <div class="grid gap-3 sm:grid-cols-2">
-    <%= form.number_field :metal_grams, label: t("zakat_reports.assets.form.metal_grams"), min: 0, step: "any", inputmode: "decimal", required: true %>
+    <%= form.number_field :metal_grams, class: "privacy-sensitive privacy-sensitive-interactive", label: t("zakat_reports.assets.form.metal_grams"), min: 0, step: "any", inputmode: "decimal", required: true %>
     <%= form.select :metal_purity, ZakatAssessment::NewAsset::PURITIES.fetch(kind).map { |label, value| [ label, value ] },
                     { label: t("zakat_reports.assets.form.metal_purity.#{kind}"), include_blank: true,
                       selected: form.object.metal_purity && ZakatAssessment::NewAsset::PURITIES.fetch(kind).values.find { |value| BigDecimal(value) == form.object.metal_purity } },
                     { required: true } %>
   </div>
   <div class="grid gap-3 sm:grid-cols-2">
-    <%= form.number_field :metal_price_per_gram, label: t("zakat_reports.assets.form.metal_price.#{kind}"), min: 0, step: "any", inputmode: "decimal",
+    <%= form.number_field :metal_price_per_gram, class: "privacy-sensitive privacy-sensitive-interactive", label: t("zakat_reports.assets.form.metal_price.#{kind}"), min: 0, step: "any", inputmode: "decimal",
                           required: kind == "silver" %>
     <%= form.date_field :metal_price_on, label: t("zakat_reports.assets.form.metal_price_on"), max: @assessment.as_of_date.iso8601,
                         required: kind == "silver" %>
