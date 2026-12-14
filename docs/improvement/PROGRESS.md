@@ -2,6 +2,8 @@
 
 The independent workspace starts at `hackathon-baseline` (`b7c51fd7dd6c22d14e23396255c4c797e0a4eddc`) from the team’s `feature/zakat` branch. Update this log after every subsequent task with the implementation commit, verification, trade-offs, and open dependencies.
 
+**Completion** — Tasks 01–11 and all three improvement stages are verified and closed as of 14 December 2026. The final implementation is `b5cd6b078e682f2fe259ab0a9323bd1eb7be118e`. See the [Product and UX closeout](#product-and-ux-stage) and [currency architecture handoff](CURRENCY_ARCHITECTURE_HANDOFF.md). Currency changes remain unimplemented pending the judges' feedback and a separately agreed scope.
+
 ## Task 01 · Verify historical balances before deciding Hawl or past-year amounts
 
 **Status** — verified and closed on 12 December 2026.
@@ -420,9 +422,9 @@ Both ten-account paths saved 65 SQL queries and about 20 ms of median SQL time. 
 
 ## Task 11 · Product design and result clarity
 
-**Status** — implemented and verified on 14 December 2026; awaiting implementation commit.
+**Status** — verified and closed on 14 December 2026.
 
-**Implementation baseline** — Task 10 closeout `d05f87370`. The implementation SHA is recorded at stage closeout.
+**Implementation commit** — `b5cd6b078e682f2fe259ab0a9323bd1eb7be118e`, based on Task 10 closeout `d05f87370`.
 
 ### Product decisions
 
@@ -464,3 +466,40 @@ Both ten-account paths saved 65 SQL queries and about 20 ms of median SQL time. 
 - After browsing Past Years and returning to the Zakat report, the browser test saved an earlier date through **Change date**. The report displayed the new date and asked for confirmations for that date. The assertion for **Assessment date changed.** failed on the first run. [Historical navigation browser test](../../test/system/zakat_report_test.rb#L387)
 - The first run used `DISABLE_PARALLELIZATION=true bin/rails test test/system/zakat_report_test.rb --seed 49029` and finished with four tests, 104 assertions, one failure, and zero errors or skips. The isolated case at `test/system/zakat_report_test.rb:202` passed with 23 assertions. The full Zakat browser rerun passed with four tests and 108 assertions using the original expectations.
 - The original failure did not capture its concurrent-request timing. Task 11 now reproduces the same symptom with an intervening GET that consumes the session flash, and verifies response-owned feedback through the redirect and a later refresh morph. Checks for the saved date and date-specific confirmations remain in place.
+
+## Product and UX stage
+
+**Status** — Tasks 09–11 verified and closed on 14 December 2026. This completes Tasks 01–11: Historical Data Integrity (01–05), Reliability and Architecture (06–08), and Product and UX (09–11).
+
+**Final implementation** — `b5cd6b078e682f2fe259ab0a9323bd1eb7be118e`. This documentation closeout records its SHA; it changes no application or test code. Completed tests were not repeated for closeout. Publication is limited to `awshammad04/sure-zakat-improved` (`origin`); the team repository is not a push target.
+
+### Completed work
+
+| Task | Result carried forward | Implementation |
+| --- | --- | --- |
+| 01 | Historical balance proofs preserve unknown intervals, remembered years and payments. | `c4c60a5cf` |
+| 02 | One dated FX resolver supplies report, chart and anniversary conversions with provenance. | `7f435e12a` |
+| 03 | One Hawl cycle sequence and atomic corrections preserve associated payments, estimates and dates. | `63259d837` |
+| 04 | Verified recorded amounts, including zero, take precedence without deleting saved estimates or payments. | `2edcf390c` |
+| 05 | Completed-year navigation preserves the saved report and its date-specific confirmations. | `5aed147ee` |
+| 06 | Shared rate scheduling, retained usable quotes, retry backoff and targeted refreshes recover failed fetches. | `dbcca5ede` |
+| 07 | Repeatable Read snapshots and conditional reconciliation prevent mixed financial revisions and stale overwrites. | `ee1ffb3fd` |
+| 08 | Batched historical evidence and shared debt, base and rounding calculations reduce query growth. | `1bb17832d` |
+| 09 | Inclusive payment cutoff, debt-removal consequences and pre-debt chart semantics are explicit and consistent. | `f91176e14` |
+| 10 | Sure's privacy behavior covers financial values and fields; empty reports retain access to their saved history. | `6e4bc4731` |
+| 11 | Result hierarchy, one primary action, nearby calculation and concise uncertainty improve clarity; response-owned feedback fixes the concurrent date-save notice. | `b5cd6b078` |
+
+### Final evidence and architecture
+
+- The final implementation passed **229 focused tests / 7,844 assertions**, **eight browser tests / 217 assertions**, and the **full Rails suite: 20,485 tests / 130,201 assertions**, with zero failures or errors. The full suite has nine existing skips; focused and browser suites have none. Desktop, phone, keyboard, privacy, complete setup and historical navigation, and the deterministic save-feedback race are covered.
+- RuboCop, ERB lint, Biome, Brakeman and `git diff --check` passed as recorded under Task 11. Brakeman has zero errors and security warnings, with eight existing ignored warnings. All 71 cumulative application, configuration, schema and test files since `hackathon-baseline` matched the tested Linux checkout. The 13 Task 11 application, locale and test files still matched that run's normalized SHA-256 manifest before the implementation commit.
+- The verified disposable Linux services and existing databases were reused. Logs and screenshots remain locally under ignored `tmp/task11/`; the four audit services were stopped after verification. Closing this stage did not restart them or rerun completed checks.
+- Financial policy, tenant boundaries, recorded data, dated FX provenance, uncertainty gaps, snapshot consistency, correction locks, estimate precedence and JOD rounding remain in place. Tasks 09–11 added no migration, dependency, new persisted model or design-system stylesheet. The only schema changes since the hackathon baseline are Tasks 01 and 03, with populated-upgrade preservation evidence above.
+- The Task 08 benchmarks remain the performance evidence: batched reads reduce ten-account SQL calls substantially, while cumulative request time and snapshot duration did not improve against the hackathon baseline. Historical snapshots now cover more work. No fresh benchmark or broader performance claim is made for this closeout.
+
+### Remaining concerns and handoff
+
+- Historical values remain live evaluations of available evidence; missing balances or rates can leave an amount unavailable, and a better dated quote can refine an estimate. Remembered years retain the existing lookback bound. Rate recovery needs a visit after cooldown; separate assessments can still fetch the same public data concurrently.
+- Payments settle years through today's inclusive cutoff. Manual debts have no settlement timeline, so removing one can increase earlier amounts. The chart describes pre-debt wealth for the Hawl rather than historical daily debt or Zakat due.
+- Privacy retains Sure's visual masking contract, with values available to its existing forms and charts. The result card is taller on phones; its amount and primary action come first. Save feedback is transient and protected for the Zakat Turbo save path; notification delivery elsewhere is unchanged. The Task 11 follow-up is resolved, not an outstanding blocker.
+- JOD remains the calculation and reporting currency. Saved payments and manual estimates use implicit JOD amounts; the legacy assessment currency still describes old inputs. Currency generalization could affect these meanings, not only labels. The [currency architecture handoff](CURRENCY_ARCHITECTURE_HANDOFF.md) records the current boundaries, questions for the judges and preservation requirements. No currency design has been selected or implemented.
