@@ -386,12 +386,44 @@ Both ten-account paths saved 65 SQL queries and about 20 ms of median SQL time. 
 - Charts explain the Hawl's pre-debt wealth evidence, not daily historical debt balances or daily Zakat due. Actual anniversary deductions and any missing debt evidence remain in the year's calculation.
 - The existing Task 11 date-save notice investigation remains separate and unchanged.
 
+## Task 10 · Privacy mode and empty-state navigation
+
+**Status** — verified and closed.
+
+**Implementation commit** — `6e4bc47319a9d3a2d0dcca528e367e42ed57da9c`, based on Task 09 closeout `837cbfde8`.
+
+### Product and architectural decisions
+
+- Zakat uses Sure's existing privacy preference, toggle and masking classes. Payment totals, remaining amounts, paid-so-far figures, progress, supporting notes, Nisab and rate figures, historical tables and share-value explanations now follow that contract. The chart retains the existing shared private tooltip and private numeric axis.
+- Financial amount and quantity inputs, payment notes and estimate-basis fields use the existing interactive privacy class. Their values are masked while labels, dates, links and save/remove controls stay usable. Revealing values restores the same precision; privacy toggling does not change calculations, stored values or payment associations.
+- An empty report reuses the existing `DS::Link` Past Years partial when its own assessment contains remembered Hawl dates, payments or manual estimates. A first visit without saved history retains the existing single account-creation action. Another user's saved records do not expose the link.
+- The history predicate runs only for an empty report and inside its existing Repeatable Read snapshot. Remembered dates can answer without a query; otherwise the existing scoped payment and estimate associations use existence checks. Populated reports add no history queries or anniversary calculations.
+- No new privacy state, components, design-system styles, dependencies, storage models or migrations are introduced. Financial policy, balance proofs, dated FX, Hawl corrections, estimate precedence, payment cutoff and historical reconciliation keep their Tasks 01–09 paths.
+
+### Verification
+
+- **Task 09 reproduction** — all three new request regressions failed on the unchanged Task 09 application, with 21 assertions, zero errors or skips. They exposed unmasked Nisab text, an unmasked share-value explanation and the missing empty-report history link.
+- Request coverage checks monetary text across reports, anniversary and estimate years, payment totals, paid-so-far states and drawers; it also checks remembered dates, payment-only history, manual estimates, first use and user scoping.
+- Browser coverage exercises Sure's actual privacy toggle, persistence across navigation and reload, computed blur styles and editable amount inputs. Desktop and phone flows cover chart-keyboard readouts, keyboard traversal into saved history, year switching, return to the empty report, horizontal overflow and retention of saved financial rows.
+- **Focused Rails suite** — 227 tests and 7,783 assertions passed with zero failures, errors or skips. This includes the existing Tasks 01–09 regressions and the three new privacy/navigation request cases.
+- **Zakat browser suite** — `DISABLE_PARALLELIZATION=true bin/rails test test/system/zakat_report_test.rb --seed 49029` passed with six tests and 180 assertions, zero failures, errors or skips. The two new cases exercise 1400-pixel desktop and 375-pixel phone viewports, actual privacy toggles, reload/navigation persistence, computed masking, editable fields, chart keyboard readouts, Tab/Enter year navigation, return navigation and saved-row retention. Neither viewport produced page-level horizontal overflow.
+- **Lint and checkout** — RuboCop passed for five Ruby files, ERB lint passed for 17 templates, Biome lint passed for all 169 JavaScript files and `git diff --check` passed. All 22 changed application and test files matched the verified Linux checkout by SHA-256 after line-ending normalization.
+- **Environment** — the verified Task 09 services, dependencies, existing test databases, loopback Redis and Selenium were reused sequentially. No new environment, migration, package installation or parallel test workload was needed. The stopped services retain the checkout and logs for Task 11.
+- **Full Rails suite** — intentionally reserved for the end of Task 11, as requested. No full-suite run was started for Task 10.
+
+### Trade-offs and remaining concerns
+
+- Privacy retains Sure's visual masking behavior and immediate reveal, rather than introducing a separate Zakat redaction mechanism. Original figures remain available to the existing forms and chart data.
+- Supporting notes can contain financial figures, so their displayed text and editing fields are masked as well. Action labels, dates and navigation remain readable.
+- The empty report performs at most two scoped existence reads for saved history. It does not reconstruct historical years to decide whether to show a navigation link; Past Years remains responsible for its existing calculations and review states.
+- The existing Task 11 date-save notice follow-up is unchanged.
+
 ## Task 11 follow-up
 
 ### Intermittent Zakat date-save notice
 
 **Status** — pending investigation.
 
-- After browsing Past Years and returning to the Zakat report, the browser test saved an earlier date through **Change date**. The report displayed the new date and asked for confirmations for that date. The assertion for **Assessment date changed.** failed on the first run. [Historical navigation browser test](../../test/system/zakat_report_test.rb#L202)
+- After browsing Past Years and returning to the Zakat report, the browser test saved an earlier date through **Change date**. The report displayed the new date and asked for confirmations for that date. The assertion for **Assessment date changed.** failed on the first run. [Historical navigation browser test](../../test/system/zakat_report_test.rb#L307)
 - The first run used `DISABLE_PARALLELIZATION=true bin/rails test test/system/zakat_report_test.rb --seed 49029` and finished with four tests, 104 assertions, one failure, and zero errors or skips. The isolated case at `test/system/zakat_report_test.rb:202` passed with 23 assertions. The full Zakat browser rerun passed with four tests and 108 assertions using the original expectations.
 - The cause remains unconfirmed. Task 11 should trace notice delivery from the date drawer's Turbo response through the return to the report, while retaining the checks for the saved date and date-specific confirmations.
