@@ -36,7 +36,10 @@ module ZakatReportScoped
     end
 
     def enqueue_zakat_rates
-      ZakatRatesJob.enqueue(@assessment) if @evaluation.rate_fetch_needed?
+      return unless @evaluation.rate_fetch_needed?
+
+      report_only = @evaluation.past_years.nil?
+      ZakatRatesJob.enqueue(@assessment, seen: @evaluation.rate_refresh_fingerprint(report_only: report_only), report_only: report_only)
     end
 
     # Forms in the drawer submit inside its frame, so a successful save asks

@@ -46,7 +46,7 @@ class ExchangeRate::UsdCross
       rate = (BigDecimal(first.rate.to_s) * BigDecimal(second.rate.to_s)).round(12)
       next unless ExchangeRate.valid_rate?(rate)
 
-      Provider::ExchangeRateConcept::Rate.new(date: first.date, from: from, to: to, rate: rate)
+      Provider::ExchangeRateConcept::Rate.new(date: first.date, from: from, to: to, rate: rate, observed: false)
     end
 
     return miss(from, to, start_date, end_date) if crossed.empty?

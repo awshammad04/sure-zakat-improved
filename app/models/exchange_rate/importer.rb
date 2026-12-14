@@ -237,12 +237,15 @@ class ExchangeRate::Importer
 
     def provider_rates
       @provider_rates ||= begin
-        provider_response = exchange_rate_provider.fetch_exchange_rates(
+        provider_response = ExchangeRate::Observation.fetch_series(
+          provider: current_provider_name,
+          source: exchange_rate_provider,
           from: from,
           to: to,
           start_date: provider_fetch_start_date,
-          end_date: end_date
-        )
+          end_date: end_date,
+          refresh: clear_cache
+        ).response
 
         if provider_response.success? && provider_response.data.present?
           ExchangeRatePair.record_direct_quote(from: from, to: to, provider_name: current_provider_name)

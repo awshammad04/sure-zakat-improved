@@ -59,10 +59,6 @@ class ZakatAssessment::Rates
   end
 
   class << self
-    def series_provider(key)
-      "#{key}:series"
-    end
-
     def recent_enough?(row, on)
       row.quoted_on.present? && row.quoted_on <= on && (on - row.quoted_on).to_i <= MAX_QUOTE_AGE_DAYS
     end
@@ -75,7 +71,7 @@ class ZakatAssessment::Rates
       # Older workers also marked empty replies as covered. Require at least
       # one cached observation within each claimed window before using it.
       first_observations = if coverage.any?
-        providers = source_keys.map { |key| series_provider(key) }
+        providers = source_keys.map { |key| ExchangeRate::Observation.series_provider(key) }
         ZakatRateQuote.where(provider: providers, base: coverage.map(&:base), quote: TARGET, status: "ok",
                              requested_on: from..coverage.map(&:quoted_on).max).group(:base).minimum(:requested_on)
       else
@@ -113,7 +109,7 @@ class ZakatAssessment::Rates
     @assessment = assessment
     @today = today
     @source_keys = source_keys
-    @series_sources = source_keys.index_by { |key| self.class.series_provider(key) }
+    @series_sources = source_keys.index_by { |key| ExchangeRate::Observation.series_provider(key) }
     @provider_order = (source_keys + @series_sources.keys).each_with_index.to_h
     @cache = {}
     @direct_quotes = {}
@@ -160,6 +156,7 @@ class ZakatAssessment::Rates
     end
 
     rows = ZakatRateQuote.for_pair(base, TARGET)
+      .merge(ZakatRateQuote.eligible_singles.or(ZakatRateQuote.where(provider: @series_sources.keys)))
       .where(provider: @provider_order.keys + @retry_keys.values, requested_on: (from - MAX_QUOTE_AGE_DAYS)..to).to_a
     direct = rows.reject { |row| @series_sources.key?(row.provider) }.group_by(&:requested_on)
     dated = rows.select { |row| @provider_order.key?(row.provider) && row.quoted_on == row.requested_on && usable_on?(row, row.requested_on) }

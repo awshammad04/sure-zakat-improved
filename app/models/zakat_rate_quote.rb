@@ -1,24 +1,6 @@
-# A cached answer from a rate provider for one pair on one requested date:
-# "1 base = rate quote", the date the provider's quote is actually from, and
-# when it was retrieved. A :retry provider key records a failed refresh
-# alongside a usable quote or a historical coverage marker.
-#
-# Rows hold public market data only, never anything about a user.
-class ZakatRateQuote < ApplicationRecord
-  # "series" marks the date range covered by a successful series fetch.
-  STATUSES = %w[ok unsupported not_found invalid error series].freeze
-
-  validates :provider, :base, :quote, :requested_on, :retrieved_at, presence: true
-  validates :status, inclusion: { in: STATUSES }
-  validates :rate, presence: true, if: :ok?
-  validate :rate_usable, if: :ok?
-  validate :quoted_on_not_after_requested_on, if: :ok?
-
-  scope :for_pair, ->(base, quote) { where(base: base, quote: quote) }
-
-  def ok? = status == "ok"
-
-  def self.retry_provider(provider) = "#{provider}:retry"
+# Zakat tracks retry and coverage separately from usable public observations.
+class ZakatRateQuote < ExchangeRate::Observation
+  scope :eligible_singles, -> { where.not(status: "ok").or(where(observed: true)) }
 
   def self.fetch_due?(answer, failure, now: Time.current)
     (answer.nil? || answer.refresh_due?(now: now)) &&
@@ -44,13 +26,4 @@ class ZakatRateQuote < ApplicationRecord
       retrieved_at < now - 5.minutes
     end
   end
-
-  private
-    def rate_usable
-      errors.add(:rate, :invalid) unless rate.present? && ExchangeRate.valid_rate?(rate)
-    end
-
-    def quoted_on_not_after_requested_on
-      errors.add(:quoted_on, :invalid) if quoted_on.nil? || quoted_on > requested_on
-    end
 end

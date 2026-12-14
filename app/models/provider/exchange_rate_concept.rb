@@ -1,7 +1,10 @@
 module Provider::ExchangeRateConcept
   extend ActiveSupport::Concern
 
-  Rate = Data.define(:date, :from, :to, :rate)
+  # Adapters opt in when the response establishes the date and directed pair.
+  Rate = Data.define(:date, :from, :to, :rate, :observed) do
+    def initialize(observed: false, **attributes) = super
+  end
 
   # Prepended to every provider that includes this concept, so each one, and
   # any added later, only hands callers rates that can convert an amount (see

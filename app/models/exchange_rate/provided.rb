@@ -64,20 +64,30 @@ module ExchangeRate::Provided
                   .first
       return nearest if nearest.present?
 
-      fx_provider = provider
+      name = provider_name
+      fx_provider = provider(name)
       return nil unless fx_provider.present? # No provider configured (some self-hosted apps)
 
       # Keyless fallback on a signed-in request (e.g. reports): one short try, then skip Frankfurter for a
       # minute after a timeout or connection error (no HTTP response), so loops can't each wait. A lookup that
       # got a response (an HTTP error, an invalid rate) skips nothing else. Jobs keep retries.
-      fail_fast = Current.session.present? && fallback_provider?
+      fail_fast = Current.session.present? && name == "frankfurter" && fallback_provider?
       return nil if fail_fast && Rails.cache.read(FALLBACK_DOWN_KEY)
       fx_provider = Provider::Frankfurter.new(timeout: 3, max_retries: 0) if fail_fast
 
-      response = fx_provider.fetch_exchange_rate(from: from, to: to, date: date)
+      observed = ExchangeRate::Observation.reusable_single(provider: name, from: from, to: to, on: date,
+                                                            lookback: NEAREST_RATE_LOOKBACK_DAYS) if cache
+      response = if observed
+        Provider::Response.new(success?: true, data: observed, error: nil)
+      else
+        fx_provider.fetch_exchange_rate(from: from, to: to, date: date)
+      end
       Rails.cache.write(FALLBACK_DOWN_KEY, true, expires_in: 1.minute) if fail_fast && !response.success? && response.error.failure_code == :unreachable
       rate = if response.success?
-        ExchangeRatePair.record_direct_quote(from: from, to: to)
+        ExchangeRatePair.record_direct_quote(from: from, to: to, provider_name: name)
+        if cache && !observed
+          ExchangeRate::Observation.record_single(provider: name, from: from, to: to, on: date, rate: response.data)
+        end
         response.data
       else
         # The provider has no such pair, but it may still quote both USD legs.
@@ -127,7 +137,7 @@ module ExchangeRate::Provided
       # (ExchangeRate::BalanceRefresh).
       ExchangeRate::BalanceRefresh.enqueue(
         [ { from: stored.from_currency, to: stored.to_currency, date: stored.date, stored_at: stored.created_at } ],
-        source: "ExchangeRate.find_or_fetch_rate", provider: provider
+        source: "ExchangeRate.find_or_fetch_rate", provider: fx_provider
       )
       rate
     end

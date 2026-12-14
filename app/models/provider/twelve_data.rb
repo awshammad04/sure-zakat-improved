@@ -80,7 +80,8 @@ class Provider::TwelveData < Provider
       parsed = JSON.parse(response.body)
       check_api_error!(parsed)
 
-      Rate.new(date: date.to_date, from:, to:, rate: parsed.dig("rate"))
+      # The lookup supplies the date here, so it cannot prove when the rate was observed.
+      Rate.new(date: date.to_date, from:, to:, rate: parsed.dig("rate"), observed: false)
     end
   end
 
@@ -108,7 +109,8 @@ class Provider::TwelveData < Provider
       end
 
       # If currency pair is not available, try to fetch via the time_series/cross API (consumes 5 credits)
-      if data.nil?
+      derived = data.nil?
+      if derived
         Rails.logger.info("#{self.class.name}: Currency pair #{from}/#{to} not available, fetching via time_series/cross API")
         throttle_request(credits: 5)
         response = client.get("#{base_url}/time_series/cross") do |req|
@@ -139,7 +141,7 @@ class Provider::TwelveData < Provider
           next
         end
 
-        Rate.new(date: date.to_date, from:, to:, rate:)
+        Rate.new(date: date.to_date, from:, to:, rate:, observed: !derived)
       end.compact
     end
   end

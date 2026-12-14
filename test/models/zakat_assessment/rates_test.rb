@@ -153,6 +153,10 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
     end
   end
 
+  def provider_rate(observed: true, **attributes)
+    Rate.new(**attributes, observed: observed)
+  end
+
   def ok(data) = Provider::Response.new(success?: true, data: data, error: nil)
 
   def failed(status: nil)
@@ -166,7 +170,7 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
   end
 
   test "stores the provider's quote with the date it was published" do
-    provider = FakeProvider.new(single: ->(from, to, _date) { ok(Rate.new(date: AS_OF - 2, from: from, to: to, rate: 0.709)) })
+    provider = FakeProvider.new(single: ->(from, to, _date) { ok(provider_rate(date: AS_OF - 2, from: from, to: to, rate: 0.709)) })
     record = source_with(provider).fetch(base: "USD", quote: "JOD", on: AS_OF)
 
     assert record.ok?
@@ -177,17 +181,40 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
   end
 
   test "a future-dated or non-positive answer is stored as invalid and never used" do
-    future = FakeProvider.new(single: ->(from, to, _date) { ok(Rate.new(date: AS_OF + 1, from: from, to: to, rate: 0.709)) })
-    zero = FakeProvider.new(single: ->(from, to, date) { ok(Rate.new(date: date, from: from, to: to, rate: 0)) })
+    future = FakeProvider.new(single: ->(from, to, _date) { ok(provider_rate(date: AS_OF + 1, from: from, to: to, rate: 0.709)) })
+    zero = FakeProvider.new(single: ->(from, to, date) { ok(provider_rate(date: date, from: from, to: to, rate: 0)) })
 
     assert_equal "invalid", source_with(future).fetch(base: "USD", quote: "JOD", on: AS_OF).status
     assert_equal "invalid", source_with(zero).fetch(base: "ILS", quote: "JOD", on: AS_OF).status
     refute rates.quote("USD", on: AS_OF).usable?
   end
 
+  test "a mismatched pair and a same-day derived rate cannot supply exact Zakat evidence" do
+    refute ZakatRateQuote.exists?(base: "CHF")
+    provider = FakeProvider.new(single: ->(_from, to, date) { ok(provider_rate(date: date, from: "EUR", to: to, rate: 0.82)) })
+    derived = FakeProvider.new(single: ->(from, to, date) { ok(provider_rate(date: date, from: from, to: to, rate: 0.82, observed: false)) })
+
+    assert_equal "invalid", source_with(provider, derived).fetch(base: "CHF", quote: "JOD", on: AS_OF).status
+    assert_equal :unavailable, rates.quote("CHF", on: AS_OF).status
+    refute ZakatRateQuote.where(base: "CHF", status: "ok").exists?
+  end
+
+  test "an unverifiable legacy single can be replaced by an observed prior quote" do
+    legacy = ZakatRateQuote.create!(provider: PMA, base: "CHF", quote: "JOD", requested_on: AS_OF,
+      quoted_on: AS_OF, rate: "0.99", status: "ok", observed: false, retrieved_at: Time.current)
+    provider = FakeProvider.new(single: ->(from, to, date) { ok(provider_rate(date: date - 1, from: from, to: to, rate: 0.82)) })
+
+    assert rates.quote("CHF", on: AS_OF).pending?
+    assert_equal [ [ "CHF", AS_OF ] ], rates.tap { |book| book.quote("CHF", on: AS_OF) }.missing
+    source_with(provider).fetch(base: "CHF", quote: "JOD", on: AS_OF)
+    assert legacy.reload.observed?
+    assert_equal :prior, rates.quote("CHF", on: AS_OF).status
+    assert_equal AS_OF - 1, legacy.quoted_on
+  end
+
   test "an unsupported pair falls through to the next provider" do
     pma = FakeProvider.new(single: ->(*) { failed(status: 422) })
-    blended = FakeProvider.new(single: ->(from, to, date) { ok(Rate.new(date: date, from: from, to: to, rate: 0.048)) })
+    blended = FakeProvider.new(single: ->(from, to, date) { ok(provider_rate(date: date, from: from, to: to, rate: 0.048)) })
 
     record = source_with(pma, blended).fetch(base: "TRY", quote: "JOD", on: AS_OF)
 
@@ -215,7 +242,7 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
     retrieved_at = quote.retrieved_at
     travel 61.minutes
 
-    exact = Rate.new(date: TODAY, from: "USD", to: "JOD", rate: 0.71)
+    exact = provider_rate(date: TODAY, from: "USD", to: "JOD", rate: 0.71)
     replies = [ failed, ok(exact) ]
     provider = FakeProvider.new(single: ->(*) { replies.shift })
     source = source_with(provider)
@@ -256,7 +283,7 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
   end
 
   test "a series is stored under each publication date" do
-    series = ->(from, to, start_date, _end_date) { ok([ Rate.new(date: start_date, from: from, to: to, rate: 2500.5), Rate.new(date: start_date + 3, from: from, to: to, rate: 2510.25) ]) }
+    series = ->(from, to, start_date, _end_date) { ok([ provider_rate(date: start_date, from: from, to: to, rate: 2500.5), provider_rate(date: start_date + 3, from: from, to: to, rate: 2510.25) ]) }
     count = source_with(FakeProvider.new(series: series)).fetch_series(base: "XAU", quote: "JOD", from: Date.new(2026, 11, 1), to: Date.new(2026, 11, 30))
 
     assert_equal 2, count
@@ -269,7 +296,7 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
   test "a series never relabels a single answer's date, so an estimate stays an estimate" do
     saturday = Date.new(2026, 11, 28)
     seed_quote("USD", on: saturday, rate: "0.709", quoted_on: saturday - 2)
-    series = ->(from, to, start_date, end_date) { ok((start_date..end_date).map { |day| Rate.new(date: day, from: from, to: to, rate: 0.715) }) }
+    series = ->(from, to, start_date, end_date) { ok((start_date..end_date).map { |day| provider_rate(date: day, from: from, to: to, rate: 0.715) }) }
     source_with(FakeProvider.new(series: series)).fetch_series(base: "USD", quote: "JOD", from: saturday - 3, to: saturday)
 
     quote = rates.quote("USD", on: saturday)
@@ -287,8 +314,8 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
   end
 
   test "a quote too old for the date sends the request on to the next provider" do
-    pma = FakeProvider.new(single: ->(from, to, date) { ok(Rate.new(date: date - 8, from: from, to: to, rate: 0.709)) })
-    blended = FakeProvider.new(single: ->(from, to, date) { ok(Rate.new(date: date, from: from, to: to, rate: 0.7091)) })
+    pma = FakeProvider.new(single: ->(from, to, date) { ok(provider_rate(date: date - 8, from: from, to: to, rate: 0.709)) })
+    blended = FakeProvider.new(single: ->(from, to, date) { ok(provider_rate(date: date, from: from, to: to, rate: 0.7091)) })
 
     record = source_with(pma, blended).fetch(base: "USD", quote: "JOD", on: AS_OF)
 
@@ -302,7 +329,7 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
     account = zakat_account("Savings", opening: 1_000, currency: "USD")
     assessment = zakat_report({ account => "all_mine" }, debts: false)
     calls = []
-    fake = FakeProvider.new(single: ->(from, to, date) { calls << from; ok(Rate.new(date: date, from: from, to: to, rate: from == "XAU" ? 2500 : 0.709)) },
+    fake = FakeProvider.new(single: ->(from, to, date) { calls << from; ok(provider_rate(date: date, from: from, to: to, rate: from == "XAU" ? 2500 : 0.709)) },
                             series: ->(*) { ok([]) })
     ZakatAssessment::RateSource.stubs(:default).returns(source_with(fake))
     Family.any_instance.expects(:broadcast_refresh).once
@@ -313,6 +340,27 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
     assert_equal %w[USD XAU], calls.sort
   end
 
+  test "an observation stored by Sure while the job is queued refreshes the waiting page" do
+    with_test_publication(5_000)
+    account = zakat_account("Savings", opening: 10_000, currency: "CHF")
+    assessment = zakat_report({ account => "all_mine" }, as_of: AS_OF, debts: false)
+    visible = assessment.evaluation(today: TODAY, include_past_years: false)
+    assert visible.rates_pending?
+
+    provider = mock
+    provider.expects(:fetch_exchange_rate).with(from: "CHF", to: "JOD", date: AS_OF).once
+      .returns(ok(provider_rate(date: AS_OF, from: "CHF", to: "JOD", rate: 0.82)))
+    ExchangeRate.stubs(:provider).returns(provider)
+    ExchangeRate.stubs(:provider_name).returns("frankfurter")
+    blank = FakeProvider.new(single: ->(*) { failed(status: 422) })
+    source_with(blank).fetch(base: "CHF", quote: "JOD", on: AS_OF)
+    ZakatAssessment::RateSource.expects(:default).never
+    Family.any_instance.expects(:broadcast_refresh).once
+
+    ExchangeRate.find_or_fetch_rate(from: "CHF", to: "JOD", date: AS_OF)
+    ZakatRatesJob.perform_now(assessment, seen: visible.rate_refresh_fingerprint(report_only: true), report_only: true)
+  end
+
   test "the job does not refresh pages after failed or unchanged checks of a usable quote" do
     with_test_publication(5_000)
     account = zakat_account("Savings", opening: 1_000, currency: "USD")
@@ -320,7 +368,7 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
     seed_quote("USD", on: TODAY, quoted_on: TODAY - 1, rate: "0.709")
     travel 61.minutes
 
-    same = Rate.new(date: TODAY - 1, from: "USD", to: "JOD", rate: 0.709)
+    same = provider_rate(date: TODAY - 1, from: "USD", to: "JOD", rate: 0.709)
     replies = [ failed(status: 404), ok(same) ]
     fake = FakeProvider.new(single: ->(*) { replies.shift })
     ZakatAssessment::RateSource.stubs(:default).returns(source_with(fake))

@@ -20,7 +20,7 @@ module ZakatTestHelper
 
   def setup_zakat_clock
     travel_to Time.zone.local(TODAY.year, TODAY.month, TODAY.day, 12)
-    # Sure's own exchange-rate backfill is unrelated to the Zakat rate cache.
+    # Keep native account sync from populating the test's provider fixtures.
     Account::MarketDataImporter.any_instance.stubs(:import_all)
     # Day-by-day prices count as fetched; tests about fetching unstub this.
     ZakatAssessment::Rates.stubs(:series_requests).returns([])
@@ -100,7 +100,7 @@ module ZakatTestHelper
   # rate JOD", published on `quoted_on`, asked for `on`.
   def seed_quote(base, on:, rate:, quoted_on: on, provider: PMA)
     ZakatRateQuote.create!(provider: provider, base: base, quote: "JOD", requested_on: on, quoted_on: quoted_on,
-                           rate: BigDecimal(rate.to_s), status: "ok", retrieved_at: Time.current)
+                           rate: BigDecimal(rate.to_s), status: "ok", observed: true, retrieved_at: Time.current)
   end
 
   # A day-by-day series (every other day) as the job's series fetch stores it.

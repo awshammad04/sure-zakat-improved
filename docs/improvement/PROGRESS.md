@@ -2,7 +2,7 @@
 
 The independent workspace starts at `hackathon-baseline` (`b7c51fd7dd6c22d14e23396255c4c797e0a4eddc`) from the team’s `feature/zakat` branch. Update this log after every subsequent task with the implementation commit, verification, trade-offs, and open dependencies.
 
-**Completion** — Tasks 01–11 and all three improvement stages are verified and closed as of 14 December 2026. The final implementation is `b5cd6b078e682f2fe259ab0a9323bd1eb7be118e`. See the [Product and UX closeout](#product-and-ux-stage) and [currency architecture handoff](CURRENCY_ARCHITECTURE_HANDOFF.md). Currency changes remain unimplemented pending the judges' feedback and a separately agreed scope.
+**Completion** — Tasks 01–11 and all three improvement stages are verified and closed as of 14 December 2026. The final implementation for those tasks is `b5cd6b078e682f2fe259ab0a9323bd1eb7be118e`. See the [Product and UX closeout](#product-and-ux-stage) and [currency architecture handoff](CURRENCY_ARCHITECTURE_HANDOFF.md). The judges' currency feedback starts with [J01](#j01--share-dated-fx-observations-with-sure).
 
 ## Task 01 · Verify historical balances before deciding Hawl or past-year amounts
 
@@ -502,4 +502,48 @@ Both ten-account paths saved 65 SQL queries and about 20 ms of median SQL time. 
 - Historical values remain live evaluations of available evidence; missing balances or rates can leave an amount unavailable, and a better dated quote can refine an estimate. Remembered years retain the existing lookback bound. Rate recovery needs a visit after cooldown; separate assessments can still fetch the same public data concurrently.
 - Payments settle years through today's inclusive cutoff. Manual debts have no settlement timeline, so removing one can increase earlier amounts. The chart describes pre-debt wealth for the Hawl rather than historical daily debt or Zakat due.
 - Privacy retains Sure's visual masking contract, with values available to its existing forms and charts. The result card is taller on phones; its amount and primary action come first. Save feedback is transient and protected for the Zakat Turbo save path; notification delivery elsewhere is unchanged. The Task 11 follow-up is resolved, not an outstanding blocker.
-- JOD remains the calculation and reporting currency. Saved payments and manual estimates use implicit JOD amounts; the legacy assessment currency still describes old inputs. Currency generalization could affect these meanings, not only labels. The [currency architecture handoff](CURRENCY_ARCHITECTURE_HANDOFF.md) records the current boundaries, questions for the judges and preservation requirements. No currency design has been selected or implemented.
+- JOD remains the calculation and reporting currency. Saved payments and manual estimates use implicit JOD amounts. The legacy assessment currency still describes old inputs. The [currency architecture handoff](CURRENCY_ARCHITECTURE_HANDOFF.md) records the original boundaries and the preservation requirements carried into J01.
+
+## J01 · Share dated FX observations with Sure
+
+**Baseline** — Tasks 01–11 closeout at `a8c29a6d3`.
+
+**Status** — Verified and closed on 14 December 2026.
+
+### Implementation decisions
+
+- Native single-date lookups and series imports share provider observations with Zakat through [`ExchangeRate::Observation`](../../app/models/exchange_rate/observation.rb), using the existing quote table. Each row retains its provider or dataset, directed pair, requested date, observed date, retrieval time and decimal value. The single lookup binds that source key when it selects the adapter. Native import captures evidence before carrying rates forward or generating inverse rows. Native reporting still reads its existing `exchange_rates` projection and applies its usual lookup and balance-refresh rules.
+- Providers supply an observation flag when their response establishes the pair and date. An echoed date, a provider-derived inverse or cross, and a native filled row supply no exact Zakat evidence. Older ambiguous single-date cache rows need verified replacement. Legacy series rows retain their estimated status. Manual overrides retain their precedence and six-day inclusive validity. PMA remains the first source for Zakat, including its dated gold prices. Assessment calculations, stored payments and estimates continue to use JOD.
+- Zakat reads observations inside its existing snapshot and asks providers only in the background. It retains usable evidence through failed or older responses and keeps its own retry and series coverage policies. The rate job can also refresh an open page when a native lookup supplies a quote between enqueue and the worker's first read.
+
+### Migration
+
+[`20261214170000`](../../db/migrate/20261214170000_mark_observed_exchange_rate_quotes.rb) adds a non-null observation flag. It identifies eligible existing Frankfurter single-date evidence by provider key and dated, positive rate. The migration never infers provenance from `exchange_rates`.
+
+On a disposable clone at schema version `20261212130000`, the migration preserved row counts and SHA-256 hashes for all pre-existing columns across **1,896 rows in 171 application tables**, plus four sequence states. The clone included modern and V1 assessments, Hawl corrections, two payments, three estimates, and both proven and ambiguous FX rows. Three Frankfurter singles received the flag. The other five cache rows kept their stored statuses and values. Rollback and reapplication reproduced the respective snapshots. Schema dumps from the same database runtime differed only by the new column and migration version.
+
+After upgrade, Zakat still read the PMA quote with its prior observation date. The legacy Twelve Data single needed a verified replacement, and the native reporting lookup still returned its existing rate.
+
+### Trade-offs
+
+- An eligible single-date observation can be reused in either direction. Identical provider and pair series requests reuse a complete response for five minutes. A series response remains an estimate for Zakat, and native explicit refreshes bypass the shared response cache. Distinct windows and concurrent first misses can still fetch separately.
+- Native fetching now records verified observations in addition to its reporting rows. An older native answer cannot replace newer Zakat evidence or start a Zakat retry cooldown. If only an unverified single or derived answer exists, Zakat needs a usable dated source or an applicable manual override. Gold still requires provider evidence.
+
+### Measurements and verification
+
+- Provider mocks counted **one provider call for two consumers** in each single-date direction and for a matching series window. A native explicit refresh made a second series call. The checks also verify that a native filled row and its inverse stay outside strict observation evidence and that a queued page refreshes when a native lookup supplies its missing quote.
+- The focused Rails run passed **530 tests and 8,883 assertions**, with zero failures, errors or skips. It covers the Tasks 01–11 Zakat regressions, native lookup and importer behavior, mixed-currency views, provider metadata, and quote recovery. The first request-inclusive run needed a Tailwind build in the exported checkout.
+- After binding the provider key to the selected adapter, the native FX and Zakat rate rerun passed **146 tests and 512 assertions** in a fresh database. On the reused database, one existing `EXPLAIN` assertion had selected a different index for the same query. J01 changes neither that query nor its indexes.
+- The Zakat browser suite passed **8 tests and 217 assertions**, with zero failures, errors or skips. It retained coverage for setup, historical navigation, privacy and the concurrent date-save notice.
+- RuboCop passed on 21 changed Ruby files. Brakeman reported zero errors and zero security warnings with eight existing ignored warnings. `git diff --check` passed.
+
+The Task 08 fixture compared the parent and J01 with 1,801 days of history and five completed Hawl years. Both builds returned the same five obligations, 200.000 JOD per year with one account and 2,000.000 JOD with ten. Each row uses seven warm requests per revision. Counts exclude cached SQL and transaction control. Times are medians in milliseconds.
+
+| Accounts | Path | SQL calls | Request time | Repeatable Read duration |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | Report | 25 → 25 | 279.84 → 282.05 | 124.88 → 135.15 |
+| 1 | Past Years | 26 → 26 | 257.78 → 274.17 | 115.62 → 143.51 |
+| 10 | Report | 26 → 26 | 466.15 → 541.84 | 323.69 → 344.78 |
+| 10 | Past Years | 27 → 27 | 501.69 → 465.99 | 323.69 → 324.17 |
+
+Shared observations added no SQL queries to these warm requests. Timing varied between runs. The first J01 ten-account report median was 457.20 ms, and the repeat was 541.84 ms.

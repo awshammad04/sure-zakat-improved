@@ -249,7 +249,7 @@ class ZakatReportsControllerTest < ActionDispatch::IntegrationTest
 
     provider = mock
     unavailable = Provider::Response.new(success?: false, data: nil, error: Provider::Error.new("Timed out"))
-    rate = Provider::ExchangeRateConcept::Rate.new(date: HAWL_START, from: "XAU", to: "JOD", rate: gold_per_ounce_for(7_000))
+    rate = Provider::ExchangeRateConcept::Rate.new(date: HAWL_START, from: "XAU", to: "JOD", rate: gold_per_ounce_for(7_000), observed: true)
     recovered = Provider::Response.new(success?: true, data: [ rate ], error: nil)
     provider.expects(:fetch_exchange_rates).with(from: "XAU", to: "JOD", start_date: HAWL_START, end_date: AS_OF)
       .twice.returns(unavailable, recovered)

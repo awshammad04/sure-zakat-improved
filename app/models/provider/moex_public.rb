@@ -498,7 +498,7 @@ class Provider::MoexPublic < Provider
         else
           quote[:value]
         end
-        Rate.new(date: quote[:date], from: from, to: to, rate: rate)
+        Rate.new(date: quote[:date], from: from, to: to, rate: rate, observed: !pair[:invert])
       end.sort_by(&:date)
     end
 

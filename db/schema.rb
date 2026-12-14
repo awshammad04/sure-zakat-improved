@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_12_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_14_170000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -3315,6 +3315,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_130000) do
     t.datetime "retrieved_at", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "observed", default: false, null: false
     t.index ["provider", "base", "quote", "requested_on"], name: "index_zakat_rate_quotes_on_lookup", unique: true
     t.check_constraint "rate IS NULL OR rate > 0::numeric AND rate <> 'NaN'::numeric", name: "chk_zakat_rate_quotes_rate_positive"
     t.check_constraint "status::text = ANY (ARRAY['ok'::character varying, 'unsupported'::character varying, 'not_found'::character varying, 'invalid'::character varying, 'error'::character varying, 'series'::character varying]::text[])", name: "chk_zakat_rate_quotes_status"

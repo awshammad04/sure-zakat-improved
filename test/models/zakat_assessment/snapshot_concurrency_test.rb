@@ -104,7 +104,7 @@ class ZakatAssessment::SnapshotConcurrencyTest < ActiveSupport::TestCase
       assert_equal [ "CHF", "JOD", AS_OF + 1 ], [ from, to, date ]
       ZakatAssessment.with_connection { |connection| refute connection.transaction_open? }
       true
-    end.returns(Provider::Response.new(success?: true, data: Provider::ExchangeRateConcept::Rate.new(date: AS_OF + 1, from: "CHF", to: "JOD", rate: 1), error: nil))
+    end.returns(Provider::Response.new(success?: true, data: Provider::ExchangeRateConcept::Rate.new(date: AS_OF + 1, from: "CHF", to: "JOD", rate: 1, observed: true), error: nil))
     source = ZakatAssessment::RateSource::Source.new(key: PMA, provider: provider)
     ZakatAssessment::RateSource.stubs(:default).returns(ZakatAssessment::RateSource.new(sources: [ source ]))
     Family.any_instance.expects(:broadcast_refresh).once

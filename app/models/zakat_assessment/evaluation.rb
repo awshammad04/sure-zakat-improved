@@ -187,6 +187,7 @@ class ZakatAssessment::Evaluation
     @debt_reader = ZakatAssessment::DebtReader.new(assessment, use_loaded_revisions: true)
     @share_fractions = {}
     compute
+    @report_quote_keys = rates.requested_quotes.keys
     @past_years = read_past_years if include_past_years
   end
 
@@ -216,8 +217,14 @@ class ZakatAssessment::Evaluation
   end
 
   # A check timestamp alone does not change a calculation or its source.
-  def rate_refresh_state
-    [ rate_series_status, hawl_series, rates.requested_quotes.transform_values { |quote| quote.with(retrieved_at: nil) } ]
+  def rate_refresh_state(report_only: false)
+    quotes = rates.requested_quotes
+    quotes = quotes.slice(*@report_quote_keys) if report_only
+    [ rate_series_status, hawl_series, quotes.transform_values { |quote| quote.with(retrieved_at: nil) } ]
+  end
+
+  def rate_refresh_fingerprint(report_only:)
+    Digest::SHA256.hexdigest(rate_refresh_state(report_only: report_only).to_json)
   end
 
   def known_cash_total

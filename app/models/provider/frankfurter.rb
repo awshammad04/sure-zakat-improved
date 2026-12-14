@@ -67,7 +67,8 @@ class Provider::Frankfurter < Provider
           raise Error, "Invalid date in Frankfurter response: #{e.message}"
         end
 
-        Rate.new(date: parsed_date, from: from, to: to, rate: body["rate"].to_f)
+        observed = body["base"] == from && body["quote"] == to
+        Rate.new(date: parsed_date, from: from, to: to, rate: body["rate"].to_f, observed: observed)
       end
     end
   end
@@ -170,7 +171,8 @@ class Provider::Frankfurter < Provider
         rate_value = entry["rate"]
         next nil if rate_value.nil?
 
-        Rate.new(date: Date.parse(entry["date"].to_s), from: from, to: to, rate: rate_value.to_f)
+        Rate.new(date: Date.parse(entry["date"].to_s), from: from, to: to, rate: rate_value.to_f,
+                 observed: entry["base"] == from)
       end.sort_by(&:date)
     rescue Date::Error => e
       raise Error, "Invalid date in Frankfurter response: #{e.message}"

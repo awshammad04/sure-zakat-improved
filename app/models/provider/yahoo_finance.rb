@@ -144,7 +144,7 @@ class Provider::YahooFinance < Provider
       if from == to
         Rate.new(date: date, from: from, to: to, rate: 1.0)
       else
-        cache_key = "exchange_rate_#{from}_#{to}_#{date}"
+        cache_key = "exchange_rate_v2_#{from}_#{to}_#{date}"
         if cached_result = get_cached_result(cache_key)
           cached_result
         else
@@ -192,7 +192,7 @@ class Provider::YahooFinance < Provider
       if from == to
         generate_same_currency_rates(from, to, start_date, end_date)
       else
-        cache_key = "exchange_rates_#{from}_#{to}_#{start_date}_#{end_date}"
+        cache_key = "exchange_rates_v2_#{from}_#{to}_#{start_date}_#{end_date}"
         if cached_result = get_cached_result(cache_key)
           cached_result
         else
@@ -848,7 +848,8 @@ class Provider::YahooFinance < Provider
           date: date,
           from: from,
           to: to,
-          rate: close_rate.to_f
+          rate: close_rate.to_f,
+          observed: true
         )
       end
     end
@@ -860,7 +861,8 @@ class Provider::YahooFinance < Provider
           date: date,
           from: from,
           to: to,
-          rate: (BigDecimal("1") / BigDecimal(close_rate.to_s)).round(12)
+          rate: (BigDecimal("1") / BigDecimal(close_rate.to_s)).round(12),
+          observed: false
         )
       end
 
