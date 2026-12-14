@@ -2,7 +2,7 @@
 
 The independent workspace starts at `hackathon-baseline` (`b7c51fd7dd6c22d14e23396255c4c797e0a4eddc`) from the team’s `feature/zakat` branch. Update this log after every subsequent task with the implementation commit, verification, trade-offs, and open dependencies.
 
-**Completion** — Tasks 01–11 and all three improvement stages are verified and closed as of 14 December 2026. The final implementation for those tasks is `b5cd6b078e682f2fe259ab0a9323bd1eb7be118e`. See the [Product and UX closeout](#product-and-ux-stage) and [currency architecture handoff](CURRENCY_ARCHITECTURE_HANDOFF.md). The judges' currency feedback starts with [J01](#j01--share-dated-fx-observations-with-sure).
+**Completion** — Tasks 01–11 and all three improvement stages are verified and closed as of 14 December 2026. The final implementation for those tasks is `b5cd6b078e682f2fe259ab0a9323bd1eb7be118e`. See the [Product and UX closeout](#product-and-ux-stage) and [currency architecture handoff](CURRENCY_ARCHITECTURE_HANDOFF.md). The [judges' currency architecture stage](#judges-currency-architecture-stage) is closed.
 
 ## Task 01 · Verify historical balances before deciding Hawl or past-year amounts
 
@@ -502,13 +502,15 @@ Both ten-account paths saved 65 SQL queries and about 20 ms of median SQL time. 
 - Historical values remain live evaluations of available evidence; missing balances or rates can leave an amount unavailable, and a better dated quote can refine an estimate. Remembered years retain the existing lookback bound. Rate recovery needs a visit after cooldown; separate assessments can still fetch the same public data concurrently.
 - Payments settle years through today's inclusive cutoff. Manual debts have no settlement timeline, so removing one can increase earlier amounts. The chart describes pre-debt wealth for the Hawl rather than historical daily debt or Zakat due.
 - Privacy retains Sure's visual masking contract, with values available to its existing forms and charts. The result card is taller on phones; its amount and primary action come first. Save feedback is transient and protected for the Zakat Turbo save path; notification delivery elsewhere is unchanged. The Task 11 follow-up is resolved, not an outstanding blocker.
-- JOD remains the calculation and reporting currency. Saved payments and manual estimates use implicit JOD amounts. The legacy assessment currency still describes old inputs. The [currency architecture handoff](CURRENCY_ARCHITECTURE_HANDOFF.md) records the original boundaries and the preservation requirements carried into J01.
+- At the Tasks 01–11 closeout, JOD was the calculation and reporting currency, and saved payments and manual estimates used implicit JOD amounts. The [currency architecture handoff](CURRENCY_ARCHITECTURE_HANDOFF.md) records the original boundaries. [J02](#j02--persist-the-assessment-currency) records the current currency rules.
 
 ## J01 · Share dated FX observations with Sure
 
 **Baseline** — Tasks 01–11 closeout at `a8c29a6d3`.
 
 **Status** — Verified and closed on 14 December 2026.
+
+**Implementation commit** — `6b66b4dd823b3073392bd58f2e0940420b9b0392`.
 
 ### Implementation decisions
 
@@ -547,3 +549,51 @@ The Task 08 fixture compared the parent and J01 with 1,801 days of history and f
 | 10 | Past Years | 27 → 27 | 501.69 → 465.99 | 323.69 → 324.17 |
 
 Shared observations added no SQL queries to these warm requests. Timing varied between runs. The first J01 ten-account report median was 457.20 ms, and the repeat was 541.84 ms.
+
+## J02 · Persist the assessment currency
+
+**Baseline** — J01 at `6b66b4dd8` and the verified Tasks 01–11 closeout.
+
+**Status** — Verified and closed on 14 December 2026.
+
+### Implementation decisions
+
+- A new assessment saves the family's primary currency when Sure recognizes it as a national currency and its precision fits the existing three-decimal amount columns. Otherwise it starts in JOD. The report and Past Years name the unsupported primary currency, explain the supported currency rule, and identify JOD as the fallback. An existing assessment reads its saved calculation currency. The legacy `currency` field retains the denomination of V1 inputs. Payments and estimates are recorded in the assessment currency with explicit currency tags. Manual metal prices retain their own unit. Debts retain their source currency, and FX overrides are scoped to their saved directed pair.
+- Current and historical calculations use the same pair-aware dated resolver. They apply ownership and debt rules before comparing the unrounded eligible base with Nisab, then round the obligation once, half up, using Sure's currency precision. Hawl history and its accessible chart continue to show pre-debt wealth, with missing evidence carried as gaps.
+- The gold source remains the dated XAU/JOD quote. When needed, a separate provider observation converts the price of gold to the assessment currency. Nisab retains both quotes and their dates. An applicable publication retains its original amount, currency, and source. The Palestinian 1447 publication remains a reference. Both Nisab paths use provider evidence, independent of any manual FX used for holdings or debts.
+- If the family's supported preference differs from the assessment currency, the report and selected past year show a secondary equivalent of the obligation using the report date or anniversary. Its rate provenance or unavailable state is visible. The equivalent never enters Hawl timing, payment settlement, or estimate selection. A family preference change affects the secondary equivalent while the saved report, dates, amounts, and confirmations keep their original meaning.
+
+### Migration and limits
+
+[`20261214190000`](../../db/migrate/20261214190000_record_zakat_currencies.rb) adds assessment, payment, estimate, and manual-price currency fields. It adds a JOD target to already stored FX overrides and leaves all existing numeric data, dates, provenance and associations in place. Existing native debt currencies and legacy input currencies are untouched.
+
+The populated PostgreSQL clone preserved hashes of the original values for **1,896 rows across 171 application tables** and all four sequence states. It included a V1 assessment, two payments, three estimates, an entered metal price, an FX override, and Hawl corrections. Schema dumps from the same runtime showed only the four new columns and migration version. Rollback and reapplication reproduced the JOD snapshots. Rollback refused a test assessment in USD, since the earlier schema could silently reinterpret its amounts.
+
+The supported currency list reflects the storage precision available to this release. An available provider route is still required for dates that need conversion. If either gold leg is unavailable under the existing freshness rules, no Nisab is inferred from other dates, a manual rate, or a family reporting projection. Payment entry and settlement use one currency per assessment.
+
+### Verification
+
+- The combined Rails run passed **539 tests and 8,961 assertions**, with zero failures, errors or skips. It covers Zakat, native FX, provider behavior and Sure's mixed-currency reporting. A final currency and FX rerun passed **35 tests and 201 assertions** after making preferred equivalents lower priority than calculation quotes.
+- The mixed USD fixture calculates **296.50 USD** from 12,000 USD of wealth and a 100 JOD debt at 1.40 USD per JOD. A manual JOD override changes the deduction while the gold-based threshold keeps the provider conversion. A later report uses its own dated threshold and the completed anniversary keeps its earlier calculation. Separate cases cover a missing gold conversion, a manual metal price stored in JOD, retry coverage for the same base in two targets, and half-up rounding in USD, JOD and JPY. The yen report renders whole-yen amounts and rejects a fractional yen payment.
+- Request tests verify a newly persisted JPY assessment, a preserved JOD assessment after family preference changes, strict dated equivalents for the report and its anniversary, and the original JOD amount of a stored payment. Missing display FX leaves the JOD obligation available.
+- The Zakat browser suite passed **8 tests and 217 assertions** with zero failures, errors or skips. RuboCop passed for the changed Ruby files, ERB lint passed for the changed templates, and Biome passed for both changed Stimulus controllers. Brakeman reported zero errors and zero security warnings, with eight existing ignored warnings.
+- The closeout currency suite passed **10 tests and 90 assertions**, with zero failures, errors or skips. It checks the BTC fallback explanation on the first report visit and in Past Years, removal of the notice after changing to a supported primary currency, and preservation of an existing JPY assessment when the family switches to BTC. RuboCop and ERB lint passed for the closeout changes.
+
+The Task 08 fixture compared J01 and J02 with the same JOD family preference. Each revision returned the same five completed obligations across 1,801 days. The one-account fixture returned 200.000 JOD per year, and the ten-account fixture returned 2,000.000 JOD. Each request path had seven warm samples per revision. Counts exclude cached SQL and transaction control. Times are medians in milliseconds.
+
+| Accounts | Path | SQL calls | Request time | Repeatable Read duration |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | Report | 25 → 24 | 304.16 → 303.43 | 140.19 → 129.66 |
+| 1 | Past Years | 26 → 25 | 296.33 → 300.18 | 150.25 → 120.50 |
+| 10 | Report | 26 → 25 | 574.87 → 573.76 | 418.47 → 404.31 |
+| 10 | Past Years | 27 → 26 | 579.70 → 592.25 | 419.42 → 443.59 |
+
+The same-currency fixture preserved query scaling. Requests for a preferred-currency equivalent or an additional FX pair add bounded quote reads. The benchmark does not measure those scenarios.
+
+## Judges' currency architecture stage
+
+**Status** — J01 and J02 verified and closed on 14 December 2026 in separate commits.
+
+J01 shares verified, dated FX evidence with Sure. J02 persists the assessment currency, preserves the units of existing inputs and obligations, and explains the JOD fallback when the family primary currency is unsupported. The publication target is the independent repository, `awshammad04/sure-zakat-improved`.
+
+The closeout used focused currency tests and lint. Comprehensive regression validation is reserved for Task 12.

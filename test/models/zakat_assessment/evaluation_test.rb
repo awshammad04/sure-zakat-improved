@@ -87,7 +87,7 @@ class ZakatAssessment::EvaluationTest < ActiveSupport::TestCase
     assert_includes evaluation.reasons.map(&:key), :ownership_unanswered
     line = evaluation.account_lines.find { |l| l.account == @usd }
     assert_nil line.share
-    assert_nil line.eligible_jod
+    assert_nil line.converted_eligible
     assert_equal BigDecimal("6000"), evaluation.known_cash_total
   end
 
@@ -135,7 +135,7 @@ class ZakatAssessment::EvaluationTest < ActiveSupport::TestCase
     line = evaluate(assessment).account_lines.find { |l| l.account == @usd }
 
     assert_equal BigDecimal("1500"), line.eligible # 1,600 owned − 100
-    assert_equal BigDecimal("1063.5"), line.eligible_jod
+    assert_equal BigDecimal("1063.5"), line.converted_eligible
   end
 
   test "interest that exceeds the user's share needs review instead of going negative" do
@@ -212,7 +212,7 @@ class ZakatAssessment::EvaluationTest < ActiveSupport::TestCase
     evaluation = evaluate(fixture_report)
     daily_gold = rates.daily_quotes("XAU", from: ramadan, to: ramadan + 1)
     assert_equal inside.gold_quote, daily_gold.fetch(ramadan)
-    assert_equal inside.amount, evaluation.send(:nisab_on, ramadan, daily_gold)
+    assert_equal inside.amount, evaluation.hawl_series.find { |point| point.date == ramadan }.nisab
   end
 
   test "an official figure set up to be used as the Nisab still applies inside its own season" do
@@ -261,7 +261,7 @@ class ZakatAssessment::EvaluationTest < ActiveSupport::TestCase
     assert_includes evaluation.stale_accounts, @usd
     line = evaluation.account_lines.find { |l| l.account == @usd }
     assert_equal :balance_not_current, line.reason
-    assert_nil line.eligible_jod
+    assert_nil line.converted_eligible
     assert_equal BigDecimal("6000"), evaluation.known_cash_total
   end
 
@@ -314,7 +314,7 @@ class ZakatAssessment::EvaluationTest < ActiveSupport::TestCase
     assert line.counted?
     assert_equal BigDecimal("12000"), line.reading.balance
     assert_equal Date.new(2026, 10, 1), line.reading.balance_date
-    assert_equal BigDecimal("2127"), line.contribution_jod # 25% × 12,000 USD × 0.709
+    assert_equal BigDecimal("2127"), line.converted_contribution # 25% × 12,000 USD × 0.709
     assert_equal BigDecimal("9261.4"), evaluation.result.cash_total
     assert_equal BigDecimal("9161.4"), evaluation.result.base
     assert_equal BigDecimal("229.035"), evaluation.result.amount

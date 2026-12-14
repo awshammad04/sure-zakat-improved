@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_14_170000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_14_190000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -3195,6 +3195,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_170000) do
     t.date "metal_price_on"
     t.integer "head_count"
     t.boolean "beyond_custom", default: false, null: false
+    t.string "metal_price_currency"
     t.index ["account_id"], name: "index_zakat_account_choices_on_account_id"
     t.index ["zakat_assessment_id", "account_id"], name: "index_zakat_account_choices_on_assessment_and_account", unique: true
     t.index ["zakat_assessment_id"], name: "index_zakat_account_choices_on_zakat_assessment_id"
@@ -3250,6 +3251,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_170000) do
     t.jsonb "rate_overrides", default: {}, null: false
     t.jsonb "known_hawl_year_dates", default: {}, null: false
     t.jsonb "hawl_due_date_corrections", default: {}, null: false
+    t.string "calculation_currency", null: false
     t.index ["user_id"], name: "index_zakat_assessments_on_user_id", unique: true
     t.check_constraint "debt_amount IS NULL OR debt_amount > 0::numeric", name: "zakat_debt_amount_positive"
     t.check_constraint "hijri_offset_days >= '-2'::integer AND hijri_offset_days <= 2", name: "chk_zakat_assessments_hijri_offset"
@@ -3285,6 +3287,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_170000) do
     t.string "basis", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "currency", null: false
     t.index ["zakat_assessment_id", "hawl_end_on"], name: "index_zakat_past_years_on_zakat_assessment_id_and_hawl_end_on", unique: true
     t.index ["zakat_assessment_id"], name: "index_zakat_past_years_on_zakat_assessment_id"
     t.check_constraint "nisab IS NULL OR nisab > 0::numeric", name: "chk_zakat_past_years_nisab"
@@ -3299,6 +3302,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_170000) do
     t.string "note"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "currency", null: false
     t.index ["zakat_assessment_id", "hawl_end_on"], name: "index_zakat_payments_on_zakat_assessment_id_and_hawl_end_on"
     t.index ["zakat_assessment_id"], name: "index_zakat_payments_on_zakat_assessment_id"
     t.check_constraint "amount > 0::numeric", name: "chk_zakat_payments_amount"

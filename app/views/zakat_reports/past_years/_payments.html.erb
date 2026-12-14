@@ -23,7 +23,7 @@
         <li class="flex flex-wrap items-center justify-between gap-2">
           <span class="text-primary"><%= zakat_gregorian(payment.paid_on) %><% if payment.note.present? %> <span class="text-xs text-secondary privacy-sensitive">· <%= payment.note %></span><% end %></span>
           <span class="flex items-center gap-2">
-            <span class="privacy-sensitive"><%= zakat_amount(payment.amount, currency) %></span>
+            <span class="privacy-sensitive"><%= zakat_amount(payment.amount, payment.currency) %></span>
             <%= render DS::Button.new(text: t("zakat_reports.past_years.payments.remove"), variant: :ghost, size: :sm, href: zakat_report_payment_path(payment), method: :delete, frame: "_top") %>
           </span>
         </li>
@@ -34,7 +34,7 @@
                        class: "grid gap-2 @md:grid-cols-[1fr_1fr_2fr_auto] @md:items-end", data: { testid: "zakat-payment-form", turbo_frame: "_top" } do |f| %>
     <%= f.hidden_field :hawl_end_on %>
     <%= hidden_field_tag "zakat_payment[hawl_dates_revision]", @assessment.hawl_dates_revision, id: nil %>
-    <%= f.number_field :amount, class: "privacy-sensitive privacy-sensitive-interactive", label: t("zakat_reports.past_years.payments.amount"), min: 0, step: "any", inputmode: "decimal", required: true %>
+    <%= f.number_field :amount, class: "privacy-sensitive privacy-sensitive-interactive", label: t("zakat_reports.past_years.payments.amount", currency: currency), min: 0, step: "any", inputmode: "decimal", required: true %>
     <%= f.date_field :paid_on, label: t("zakat_reports.past_years.payments.paid_on"), max: Date.current.iso8601, required: true %>
     <%= f.text_field :note, class: "privacy-sensitive privacy-sensitive-interactive", label: t("zakat_reports.past_years.payments.note"), maxlength: 200 %>
     <%= render DS::Button.new(text: t("zakat_reports.past_years.payments.record"), type: :submit, variant: :success) %>

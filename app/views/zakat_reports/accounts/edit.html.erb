@@ -1,5 +1,5 @@
 <%# Account details: how much of the account is the user's (as a percentage
-    or a JOD amount) and any bank interest still mixed into that share. Both
+    or a monetary amount) and any bank interest still mixed into that share. Both
     are answered before saving, so a saved account is complete. %>
 <% as_of = @assessment.as_of_date %>
 <%= render DS::Dialog.new(variant: :drawer) do |dialog| %>
@@ -30,7 +30,7 @@
 
       <fieldset class="space-y-2">
         <legend class="text-sm font-medium text-primary"><%= t(".share_legend") %></legend>
-        <p class="text-xs text-secondary"><%= t(".share_hint") %></p>
+        <p class="text-xs text-secondary"><%= t(".share_hint", currency: @assessment.calculation_currency) %></p>
         <%= render "zakat_reports/shares/fields", form: f, choice: @choice, account: @account, balance: @balance, quote: @quote,
                    preview_url: preview_zakat_report_account_path(@account) %>
         <details class="text-sm" <%= "open" if @choice.ownership_effective_on.present? %>>

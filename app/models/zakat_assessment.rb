@@ -8,12 +8,13 @@
 # on read. Previously listed Hawl boundaries keep years identifiable while
 # their calculation cannot be verified.
 #
-# Every figure is reported in JOD.
 class ZakatAssessment < ApplicationRecord
   METHODOLOGY_VERSION = "PS-CASH-V2".freeze
   LEGACY_METHODOLOGY_VERSION = "PS-CASH-V1".freeze
   INPUTS_VERSION = 2
-  REPORT_CURRENCY = "JOD".freeze
+  LEGACY_CALCULATION_CURRENCY = "JOD".freeze
+  MAX_AMOUNT_PRECISION = 3
+  attr_readonly :calculation_currency
   # Dates the report can show in both calendars (Hijri 1317–1528 AH); a
   # mistyped year is rejected instead of breaking every page.
   SUPPORTED_DATES = Date.new(1900, 1, 1)..Date.new(2100, 12, 31)
@@ -31,9 +32,7 @@ class ZakatAssessment < ApplicationRecord
   enum :hawl_depletion_status, { not_depleted: "not_depleted", depleted: "depleted", unknown: "unknown" }, prefix: :hawl, validate: { allow_nil: true }
 
   before_validation :clear_inapplicable_inputs
-  # V2 reports are in JOD. A record saved under V1 keeps its own currency here,
-  # which is what its legacy debt was entered in.
-  before_validation { self.currency ||= REPORT_CURRENCY }
+  before_validation :set_initial_currencies, on: :create
 
   validates :as_of_date, presence: true
   validates :methodology_version, inclusion: { in: [ METHODOLOGY_VERSION, LEGACY_METHODOLOGY_VERSION ] }
@@ -42,8 +41,23 @@ class ZakatAssessment < ApplicationRecord
   validate :dates_in_supported_range
   validate :hawl_dates_in_order
   validate :rate_overrides_well_formed
+  validate :calculation_currency_supported
 
   class << self
+    def supports_calculation_currency?(code)
+      @fiat_currencies ||= ISO3166::Country.all.filter_map(&:currency_code).to_set
+      @fiat_currencies.include?(code) && Money::Currency.new(code).default_precision <= MAX_AMOUNT_PRECISION
+    rescue Money::Currency::UnknownCurrencyError
+      false
+    end
+
+    def valid_amount_precision?(value, currency)
+      amount = BigDecimal(value.to_s, exception: false)
+      return true unless amount&.finite? && supports_calculation_currency?(currency)
+
+      amount == amount.round(Money::Currency.new(currency).default_precision)
+    end
+
     # The accounts the method can read for `user`: the user's finance accounts
     # that are included in reports (closed ones too, for historical dates),
     # owned by the user in Sure, manual, and cash of any kind (cash, checking,
@@ -81,9 +95,9 @@ class ZakatAssessment < ApplicationRecord
 
     # The first report: today, every eligible account included and nothing
     # declared. Including an account is not a statement about it.
-    def start_for!(user)
+    def start_for!(user, calculation_currency: nil)
       transaction do
-        assessment = user.create_zakat_assessment!(as_of_date: local_today_for(user))
+        assessment = user.create_zakat_assessment!(as_of_date: local_today_for(user), calculation_currency: calculation_currency)
         eligible_accounts_for(user).visible.pluck(:id).each do |account_id|
           assessment.account_choices.create!(account_id: account_id, included: true)
         end
@@ -109,6 +123,18 @@ class ZakatAssessment < ApplicationRecord
 
   def local_today
     self.class.local_today_for(user)
+  end
+
+  def preferred_currency
+    primary = user&.family&.primary_currency_code
+    primary if self.class.supports_calculation_currency?(primary)
+  end
+
+  def unsupported_primary_currency
+    return unless calculation_currency == LEGACY_CALCULATION_CURRENCY
+
+    primary = user.family.primary_currency_code
+    primary unless self.class.supports_calculation_currency?(primary)
   end
 
   def included_account_ids
@@ -149,9 +175,9 @@ class ZakatAssessment < ApplicationRecord
   end
 
   # A rate the user entered for `currency`, when its date serves `on`.
-  def rate_override_for(currency, on)
+  def rate_override_for(currency, on, to: calculation_currency)
     entry = (rate_overrides || {})[currency]
-    return nil if entry.blank?
+    return nil if entry.blank? || entry.fetch("quote", LEGACY_CALCULATION_CURRENCY) != to
 
     rate_on = Date.iso8601(entry["on"].to_s)
     return nil unless rate_on.between?(on - ZakatAssessment::Rates::MAX_QUOTE_AGE_DAYS, on)
@@ -163,7 +189,8 @@ class ZakatAssessment < ApplicationRecord
 
   def set_rate_override(currency, rate:, on:, source_title:, source_url: nil)
     overrides = (rate_overrides || {}).dup
-    overrides[currency] = { "rate" => rate.to_s, "on" => on.to_s, "source_title" => source_title.to_s.strip, "source_url" => source_url.to_s.strip.presence }
+    overrides[currency] = { "rate" => rate.to_s, "on" => on.to_s, "source_title" => source_title.to_s.strip,
+                           "source_url" => source_url.to_s.strip.presence, "quote" => calculation_currency }
     self.rate_overrides = overrides
   end
 
@@ -289,6 +316,14 @@ class ZakatAssessment < ApplicationRecord
   end
 
   private
+    def set_initial_currencies
+      self.calculation_currency ||= preferred_currency || LEGACY_CALCULATION_CURRENCY
+      self.currency ||= calculation_currency
+    end
+
+    def calculation_currency_supported
+      errors.add(:calculation_currency, :invalid) unless self.class.supports_calculation_currency?(calculation_currency)
+    end
     def reject_hawl_date(reason)
       errors.add(:hawl_due_date, reason)
       false
@@ -393,6 +428,7 @@ class ZakatAssessment < ApplicationRecord
     def rate_overrides_well_formed
       (rate_overrides || {}).each do |currency, entry|
         valid = currency.to_s.match?(/\A[A-Z]{3}\z/) && entry.is_a?(Hash) &&
+          entry.fetch("quote", LEGACY_CALCULATION_CURRENCY) == calculation_currency &&
           ExchangeRate.valid_rate?(entry["rate"]) && entry["source_title"].present? &&
           web_link?(entry["source_url"]) && valid_past_date?(entry["on"])
         errors.add(:rate_overrides, :invalid) unless valid

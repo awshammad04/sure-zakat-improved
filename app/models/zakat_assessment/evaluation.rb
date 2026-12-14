@@ -3,20 +3,20 @@
 #   each included cash account   native balance (CashReader)
 #                                × the user's dated share
 #                                − unseparated bank interest in that share
-#                                × the dated rate to JOD (Rates)
+#                                × the dated rate to the calculation currency (Rates)
 #   each property or vehicle     held for sale only: its dated valuation
-#                                × the user's share × the dated rate to JOD;
+#                                × the user's share × the dated rate;
 #                                personal, rental and operating assets are
 #                                left out (R05, R06)
 #   debts due and unpaid         from Sure's records and the user (DebtReader),
-#                                × the user's share, × the dated rate to JOD
-#   Nisab in JOD                 published, gold-based estimate, or the user's
+#                                × the user's share × the dated rate
+#   Nisab                        published figure or a gold-based estimate
 #   Hawl                         from Sure's dated records: the day the money
 #                                (and stock held for sale) first reached that
 #                                day's Nisab after the last day it was all
 #                                gone, to one Hijri year later
 #
-# then hands the JOD totals to Policy. Amounts are summed unrounded; nothing
+# then hands the totals to Policy. Amounts are summed unrounded; nothing
 # here is persisted. A reason is kept with what it is about (an account, an
 # asset, a debt, the Nisab...) so the report can show the fix next to it.
 class ZakatAssessment::Evaluation
@@ -24,7 +24,7 @@ class ZakatAssessment::Evaluation
   # Reasons that name an asset whose category rule is not settled here.
   CATEGORY_REVIEWS = %i[livestock_needs_review jewelry_needs_review silver_own_nisab].freeze
 
-  AccountLine = Data.define(:choice, :account, :reading, :share, :owned, :interest, :eligible, :quote, :eligible_jod, :reason) do
+  AccountLine = Data.define(:choice, :account, :reading, :share, :owned, :interest, :eligible, :quote, :converted_eligible, :reason) do
     def ok? = reason.nil?
     def native_currency = account.currency
   end
@@ -32,7 +32,7 @@ class ZakatAssessment::Evaluation
   # counted: held for sale and read; excluded: personal, rental or operating.
   # held is false for gold or silver the records show was not yet held on the
   # report date (it is left out, not counted as zero wealth or reviewed).
-  AssetLine = Data.define(:choice, :account, :reading, :purpose, :share, :owned, :quote, :contribution_jod, :reason, :held, :held_from) do
+  AssetLine = Data.define(:choice, :account, :reading, :purpose, :share, :owned, :quote, :converted_contribution, :reason, :held, :held_from) do
     def initialize(held: true, held_from: nil, **attributes) = super
     def ok? = reason.nil?
     def counted? = ok? && ZakatAccountChoice::COUNTED_PURPOSES.include?(purpose)
@@ -42,9 +42,13 @@ class ZakatAssessment::Evaluation
     # grazing livestock, and jewelry beyond what is customary.
     def needs_review? = excluded? && (purpose == "grazing" || (purpose == "jewelry" && choice.beyond_custom?))
     def native_currency = account.currency
+
+    def reason_subject
+      choice&.metal? && quote && reason == :"rate_#{quote.status}" ? quote.base : account
+    end
   end
 
-  DebtLine = Data.define(:line, :quote, :owed_jod) do
+  DebtLine = Data.define(:line, :quote, :converted_owed) do
     delegate :key, :kind, :status, :account, :name, :amount, :currency, :share, :due_on, :reason, :item, :owed, to: :line
   end
 
@@ -94,7 +98,7 @@ class ZakatAssessment::Evaluation
           nisab_kind: nil, gold_per_gram: nil, quotes: [], base: nil, due: nil, status: :needs_review, reasons: [ :records_incomplete ])
     end
   end
-  Holding = Data.define(:account, :native, :jod, :grams)
+  Holding = Data.define(:account, :native, :converted, :grams)
 
   # What leaves a past year's amount unknown: a missing fact, or a category
   # rule this release does not settle.
@@ -183,19 +187,43 @@ class ZakatAssessment::Evaluation
     @assessment = assessment
     @today = today
     @rates = ZakatAssessment::Rates.new(assessment, today: today, source_keys: source_keys)
+    @nisab_reader = ZakatAssessment::Nisab.new(assessment, rates: rates)
+    @metal_fx = []
+    @preferred_quotes = {}
     @cash_reader = ZakatAssessment::CashReader.new(assessment)
     @debt_reader = ZakatAssessment::DebtReader.new(assessment, use_loaded_revisions: true)
     @share_fractions = {}
     compute
+    load_preferred_quotes([ as_of ]) if result.amount_shown?
     @report_quote_keys = rates.requested_quotes.keys
-    @past_years = read_past_years if include_past_years
+    if include_past_years
+      @past_years = read_past_years
+      if preferred_currency
+        estimate_dates = assessment.past_year_estimates.where(hawl_end_on: ..as_of).pluck(:hawl_end_on)
+        load_preferred_quotes(@past_years.map(&:end_on) + estimate_dates)
+      end
+    end
   end
 
   def as_of = assessment.as_of_date
+  def currency = assessment.calculation_currency
+
+  def preferred_currency
+    return @preferred_currency if defined?(@preferred_currency)
+
+    primary = assessment.preferred_currency
+    @preferred_currency = (primary if primary != currency)
+  end
+
+  def preferred_quote(on) = @preferred_quotes[on]
 
   # Pairs and dates ZakatRatesJob should fetch for this report.
   def missing_quotes
-    rates.missing
+    missing = rates.missing
+    return missing if @preferred_quotes.empty?
+
+    calculation, equivalents = missing.partition { |base, _, target| base != currency || target != preferred_currency }
+    calculation + equivalents
   end
 
   def rate_series_status
@@ -228,15 +256,15 @@ class ZakatAssessment::Evaluation
   end
 
   def known_cash_total
-    account_lines.select(&:ok?).sum(BigDecimal("0")) { |line| line.eligible_jod }
+    account_lines.select(&:ok?).sum(BigDecimal("0")) { |line| line.converted_eligible }
   end
 
   def known_trade_total
-    asset_lines.select(&:counted?).sum(BigDecimal("0")) { |line| line.contribution_jod }
+    asset_lines.select(&:counted?).sum(BigDecimal("0")) { |line| line.converted_contribution }
   end
 
   def known_debt_total
-    debt_lines.select { |line| line.status == :due && line.owed_jod }.sum(BigDecimal("0"), &:owed_jod)
+    debt_lines.select { |line| line.status == :due && line.converted_owed }.sum(BigDecimal("0"), &:converted_owed)
   end
 
   def debts_fingerprint
@@ -248,9 +276,11 @@ class ZakatAssessment::Evaluation
   end
 
   def quotes_used
-    @quotes_used ||= (account_lines.filter_map(&:quote) + asset_lines.filter_map(&:quote) + debt_lines.filter_map(&:quote) + [ nisab&.gold_quote ].compact)
-      .reject { |quote| quote.status == :same }
-      .uniq { |quote| [ quote.base, quote.requested_on ] }
+    @quotes_used ||= distinct_quotes(input_quotes + @metal_fx + nisab.quotes)
+  end
+
+  def manual_rate_quotes
+    distinct_quotes(input_quotes).reject { |quote| quote.base == ZakatAssessment::Rates::GOLD }
   end
 
   # Only when the user has no eligible cash account and no property or
@@ -260,6 +290,21 @@ class ZakatAssessment::Evaluation
 
   private
     attr_reader :rates, :cash_reader, :debt_reader
+
+    def input_quotes
+      (account_lines + asset_lines + debt_lines).filter_map(&:quote)
+    end
+
+    def distinct_quotes(quotes)
+      quotes.reject { |quote| quote.status == :same }.uniq
+    end
+
+    def load_preferred_quotes(dates)
+      target = preferred_currency
+      return if target.nil? || dates.empty?
+
+      @preferred_quotes.merge!(rates.quotes_for(currency, dates: dates.uniq.sort, target: target, manual: false))
+    end
 
     def compute
       assets = assessment.eligible_assets.includes(:accountable).alphabetically.to_a
@@ -280,7 +325,7 @@ class ZakatAssessment::Evaluation
       @excluded_accounts = excluded.values_at(*excluded_ids).compact
       @no_accounts = account_lines.empty? && undecided_accounts.empty? && asset_lines.empty? && !assessment.eligible_accounts.exists?
       @debt_lines = debt_reader.lines.map { |line| debt_line(line, on: as_of) }
-      @nisab = ZakatAssessment::Nisab.new(assessment, rates: rates).resolve
+      @nisab = @nisab_reader.resolve
       @hawl = evaluate_hawl(selection_needs_review: snapshot.selection_needs_review)
 
       collect_reasons(snapshot)
@@ -305,12 +350,12 @@ class ZakatAssessment::Evaluation
       quote = rates.quote(account.currency, on: as_of) if share.nil? || share.positive?
       reason ||= rate_reason(quote) if eligible&.positive?
 
-      eligible_jod = if reason.nil? && eligible
+      converted_eligible = if reason.nil? && eligible
         eligible.zero? ? ZERO : quote.convert(eligible)
       end
 
       AccountLine.new(choice: choice, account: account, reading: reading, share: share, owned: owned,
-                      interest: interest, eligible: eligible, quote: quote, eligible_jod: eligible_jod, reason: reason)
+                      interest: interest, eligible: eligible, quote: quote, converted_eligible: converted_eligible, reason: reason)
     end
 
     def ownership_reason(choice, on = as_of)
@@ -348,7 +393,7 @@ class ZakatAssessment::Evaluation
       choice = assessment.choice_for(account)
       line = ->(reason:, purpose: nil, share: nil, owned: nil, quote: nil, contribution: nil) do
         AssetLine.new(choice: choice, account: account, reading: reading, purpose: purpose, share: share, owned: owned,
-                      quote: quote, contribution_jod: contribution, reason: reason)
+                      quote: quote, converted_contribution: contribution, reason: reason)
       end
 
       return line.(reason: :purpose_unanswered) if choice&.purpose.nil?
@@ -370,7 +415,7 @@ class ZakatAssessment::Evaluation
     end
 
     # Gold or silver kept as savings or for trade: its pure grams at the
-    # dated price per gram in JOD (gold from the day's published gold price
+    # dated price per gram (gold from the day's published gold price
     # unless the user gave one; silver from the price the user gave), at the
     # user's share (Fatawa vol. 6, p. 65; Israa 116, p. 55).
     def metal_line(account, choice, line)
@@ -383,7 +428,7 @@ class ZakatAssessment::Evaluation
       held_from = account.entries.where(entryable_type: "Valuation").minimum(:date)
       if held_from.nil? || held_from > as_of
         return AssetLine.new(choice: choice, account: account, reading: nil, purpose: choice.purpose, share: share, owned: BigDecimal("0"),
-                             quote: nil, contribution_jod: BigDecimal("0"), reason: nil, held: false, held_from: held_from)
+                             quote: nil, converted_contribution: BigDecimal("0"), reason: nil, held: false, held_from: held_from)
       end
 
       # A price the user entered counts only from its own date: a November
@@ -394,12 +439,21 @@ class ZakatAssessment::Evaluation
       if price.nil? && choice.metal_price_per_gram && !choice.kind_gold?
         return line.(reason: :metal_price_after_date, purpose: choice.purpose, share: share)
       end
-      if price.nil? && choice.kind_gold?
-        quote = rates.quote(ZakatAssessment::Rates::GOLD, on: as_of)
+      if price
+        quote = rates.quote(choice.metal_price_currency, on: as_of)
         reason = rate_reason(quote)
         return line.(reason: reason, purpose: choice.purpose, share: share, quote: quote) if reason
 
-        price = ZakatAssessment::Nisab.gold_price_per_gram(quote)
+        price = quote.convert(price)
+      elsif choice.kind_gold?
+        gold = @nisab_reader.gold_price(as_of)
+        quote = gold.quote
+        @metal_fx.concat(gold.quotes)
+        if gold.quotes.any?(&:pending?)
+          return line.(reason: :rate_pending, purpose: choice.purpose, share: share, quote: quote)
+        end
+
+        price = gold.per_gram
       end
       return line.(reason: :metal_price_missing, purpose: choice.purpose, share: share) if price.nil?
 
@@ -412,8 +466,8 @@ class ZakatAssessment::Evaluation
     def debt_line(line, on:)
       owed = line.owed if line.status == :due
       quote = rates.quote(line.currency, on: on) if owed&.positive?
-      owed_jod = owed.zero? ? ZERO : quote&.convert(owed) if owed
-      DebtLine.new(line: line, quote: quote, owed_jod: owed_jod)
+      converted_owed = owed.zero? ? ZERO : quote&.convert(owed) if owed
+      DebtLine.new(line: line, quote: quote, converted_owed: converted_owed)
     end
 
     def debt_total
@@ -422,9 +476,9 @@ class ZakatAssessment::Evaluation
 
     def debt_total_for(lines)
       return nil if lines.any? { |line| %i[review pending].include?(line.status) }
-      return nil if lines.any? { |line| line.status == :due && line.owed_jod.nil? }
+      return nil if lines.any? { |line| line.status == :due && line.converted_owed.nil? }
 
-      lines.select { |line| line.status == :due }.sum(ZERO, &:owed_jod)
+      lines.select { |line| line.status == :due }.sum(ZERO, &:converted_owed)
     end
 
     # --- Hawl -------------------------------------------------------------
@@ -460,9 +514,14 @@ class ZakatAssessment::Evaluation
       return unknown if from > as_of
 
       currencies = contributors.filter_map do |account, choice|
-        account.currency if choice && (choice.purpose.nil? || choice.counted_purpose?)
-      end.uniq - [ ZakatAssessment::Rates::TARGET ]
-      @rate_series_requests = rates.series_requests(currencies + [ ZakatAssessment::Rates::GOLD ], from: from, to: as_of)
+        next unless choice && (choice.purpose.nil? || choice.counted_purpose?)
+
+        choice.metal? ? choice.metal_price_currency : account.currency
+      end
+      gold_currency = ZakatAssessment::Nisab::GOLD_CURRENCY
+      pairs = currencies.map { |source| [ source, currency ] } +
+        [ [ ZakatAssessment::Rates::GOLD, gold_currency ], [ gold_currency, currency ] ]
+      @rate_series_requests = rates.series_requests(pairs, from: from, to: as_of)
       statuses = @rate_series_requests.map(&:status)
       @rate_series_status = %i[pending unavailable].find { |status| statuses.include?(status) } || :ready
       if @rate_series_requests.any? { |request| request.covered_through.nil? }
@@ -473,14 +532,16 @@ class ZakatAssessment::Evaluation
       covered_through = [ as_of, *@rate_series_requests.map(&:covered_through) ].min
       values = cash_reader.daily_values(accounts, from, as_of, first_dates: first_dates, stale_accounts: stale_accounts)
       transfer_days = cash_reader.transfer_gap_days(from, as_of)
-      fx = currencies.to_h { |currency| [ currency, rates.daily_quotes(currency, from: from, to: as_of) ] }
-      gold = rates.daily_quotes(ZakatAssessment::Rates::GOLD, from: from, to: as_of)
-      @hawl_inputs = { contributors: contributors, values: values, first_dates: first_dates, fx: fx, gold: gold }
+      @hawl_inputs = { contributors: contributors, values: values, first_dates: first_dates }
+      @historical_quotes = Hash.new do |cache, (base, target, manual)|
+        cache[[ base, target, manual ]] = rates.daily_quotes(base, from: from, to: as_of, target: target, manual: manual)
+      end
       @manual_fx_days = Set.new
       totals = (from..as_of).index_with { |day| total_on(day) if day <= covered_through && !transfer_days.include?(day) }
-      thresholds = (from..as_of).index_with { |day| nisab_on(day, gold) }
+      historical_lookup = method(:historical_observation)
       @hawl_series = totals.map do |day, total|
-        HawlPoint.new(date: day, wealth: total, nisab: thresholds[day])
+        nisab = @nisab_reader.resolve(on: day, &historical_lookup)
+        HawlPoint.new(date: day, wealth: total, nisab: nisab.amount)
       end
       # An unverifiable day can hide depletion. A later verified zero
       # establishes a fresh start, independent of gaps in the old cycle.
@@ -509,7 +570,7 @@ class ZakatAssessment::Evaluation
       ZakatAssessment::Policy::Hawl.new(status: status, start_date: cycle.start, due_date: due)
     end
 
-    # The user's share of cash and stock held for sale in JOD on `day`; nil
+    # The user's share of cash and stock held for sale on `day`; nil
     # when any part of it is not known for that day.
     def total_on(day)
       used_manual_fx = false
@@ -519,15 +580,22 @@ class ZakatAssessment::Evaluation
         next amount if amount.zero?
 
         if choice.metal?
-          jod = metal_value_on(choice, day, @hawl_inputs[:gold], grams: amount)
-          break nil if jod.nil?
+          if (price = manual_metal_price(choice, day))
+            quote = @historical_quotes[[ choice.metal_price_currency, currency, true ]].fetch(day)
+            break nil unless quote.usable?
 
-          next jod
+            used_manual_fx ||= quote.status == :override
+            next quote.convert(price) * amount
+          end
+          price = @nisab_reader.gold_price(day, &method(:historical_observation)).per_gram if choice.kind_gold?
+          break nil unless price
+
+          next price * amount
         end
 
-        next amount if account.currency == ZakatAssessment::Rates::TARGET
+        next amount if account.currency == currency
 
-        quote = @hawl_inputs[:fx].fetch(account.currency).fetch(day)
+        quote = @historical_quotes[[ account.currency, currency, true ]].fetch(day)
         break nil unless quote.usable?
 
         used_manual_fx ||= quote.status == :override
@@ -592,6 +660,7 @@ class ZakatAssessment::Evaluation
       point = hawl_series.find { |each| each.date == end_on }
       reasons = []
       quotes = []
+      threshold = @nisab_reader.resolve(on: end_on)
       reasons << :opening_unknown if opening_unknown
       reasons << :records_incomplete if point.nil? || hawl_series.any? { |each| each.date.between?(chain_start, end_on) && each.wealth.nil? }
 
@@ -600,16 +669,23 @@ class ZakatAssessment::Evaluation
         next unless amount&.positive?
 
         if choice.metal?
-          quotes << rates.quote(ZakatAssessment::Rates::GOLD, on: end_on) if choice.kind_gold? && !manual_metal_price(choice, end_on)
-          jod = metal_value_on(choice, end_on, inputs[:gold], grams: amount)
-          Holding.new(account: account, native: nil, jod: jod, grams: amount)
+          if (price = manual_metal_price(choice, end_on))
+            quote = rates.quote(choice.metal_price_currency, on: end_on)
+            quotes << quote
+            price = quote.convert(price)
+          elsif choice.kind_gold?
+            gold = @nisab_reader.gold_price(end_on)
+            quotes.concat(gold.quotes)
+            price = gold.per_gram
+          end
+          Holding.new(account: account, native: nil, converted: (price * amount if price), grams: amount)
         else
           quote = rates.quote(account.currency, on: end_on)
           quotes << quote
-          Holding.new(account: account, native: amount, jod: quote.convert(amount), grams: nil)
+          Holding.new(account: account, native: amount, converted: quote.convert(amount), grams: nil)
         end
       end
-      reasons << :rate_missing if holdings.any? { |holding| holding.jod.nil? }
+      reasons << :rate_missing if holdings.any? { |holding| holding.converted.nil? }
       reasons << :interest_history_unknown if inputs[:contributors].any? { |_account, choice| interest_in(choice).positive? }
       choices = inputs[:contributors]
       silver_grams = holdings.sum(BigDecimal("0")) { |holding| holding.grams && choices[holding.account].kind_silver? ? holding.grams : 0 }
@@ -623,20 +699,18 @@ class ZakatAssessment::Evaluation
         next unless line.status == :due && line.owed&.positive?
 
         quotes << debt.quote
-        reasons << :rate_missing if debt.owed_jod.nil?
+        reasons << :rate_missing if debt.converted_owed.nil?
         debt
       end
       debts_total = debt_total_for(historical_debts)
 
       wealth = point&.wealth
-      nisab = point&.nisab
+      nisab = threshold.amount
       reasons << :nisab_missing if nisab.nil?
       base = ZakatAssessment::Policy.base_for(wealth, debts_total)
-      kind = ZakatAssessment::Nisab.publication_for(end_on) ? :published : :gold_estimate
+      kind = threshold.kind
       reasons << :gold_nisab if kind == :gold_estimate && nisab
-      gold = rates.quote(ZakatAssessment::Rates::GOLD, on: end_on) if kind == :gold_estimate
-      quotes << gold if gold
-      quotes = quotes.reject { |quote| quote.status == :same }.uniq(&:base)
+      quotes = distinct_quotes(quotes + threshold.quotes)
       reasons << :rate_estimated if quotes.any?(&:estimated?)
       reasons << :hawl_manual_fx if manual_fx_used_to_find_start?(chain_start)
       reasons << :silver_own_nisab if silver_grams >= SILVER_NISAB_GRAMS && base && nisab && base < nisab
@@ -647,20 +721,16 @@ class ZakatAssessment::Evaluation
       else :due
       end
       due = case status
-      when :due, :estimated then ZakatAssessment::Policy.amount_for(base)
+      when :due, :estimated then ZakatAssessment::Policy.amount_for(base, currency: currency)
       when :below_nisab then BigDecimal("0")
       end
       PastYear.new(start: start, end_on: end_on, holdings: holdings, debts: debts, wealth: wealth, debts_total: debts_total,
-                   nisab: nisab, nisab_kind: kind, gold_per_gram: ZakatAssessment::Nisab.gold_price_per_gram(gold),
+                   nisab: nisab, nisab_kind: kind, gold_per_gram: threshold.gold_price_per_gram,
                    quotes: quotes, base: base, due: due, status: status, reasons: reasons.uniq)
     end
 
-    def metal_value_on(choice, day, gold, grams: choice.pure_grams)
-      return nil if grams.nil?
-
-      price = manual_metal_price(choice, day)
-      price ||= ZakatAssessment::Nisab.gold_price_per_gram(gold[day]) if choice.kind_gold?
-      price && grams * price
+    def historical_observation(base, target, day)
+      @historical_quotes[[ base, target, false ]].fetch(day)
     end
 
     # The price per gram the user entered, if it is valid on `day`: dated on
@@ -669,14 +739,6 @@ class ZakatAssessment::Evaluation
     def manual_metal_price(choice, day)
       price = choice.metal_price_per_gram
       price if price && (choice.metal_price_on.nil? || choice.metal_price_on <= day)
-    end
-
-    def nisab_on(day, gold)
-      publication = ZakatAssessment::Nisab.publication_for(day)
-      return publication.amount if publication
-
-      price = ZakatAssessment::Nisab.gold_price_per_gram(gold[day])
-      ZakatAssessment::Nisab.from_gold_price_per_gram(price) if price
     end
 
     # --- Reasons ----------------------------------------------------------
@@ -692,7 +754,7 @@ class ZakatAssessment::Evaluation
         add(line.reason, line.account) unless %i[rate_pending balance_not_current].include?(line.reason)
       end
       asset_lines.reject(&:ok?).each do |line|
-        add(line.reason, line.account) unless %i[rate_pending balance_not_current].include?(line.reason)
+        add(line.reason, line.reason_subject) unless %i[rate_pending balance_not_current].include?(line.reason)
       end
       # A category rule this release does not settle comes before any
       # verdict, named on its asset: a grazing herd, jewelry beyond what is
@@ -706,7 +768,7 @@ class ZakatAssessment::Evaluation
       add(:coverage_unconfirmed, :coverage) unless assessment.coverage_confirmed?
 
       debt_lines.select { |line| line.status == :review }.each { |line| add(:debt_review, line) }
-      debt_lines.select { |line| line.status == :due && line.owed_jod.nil? && line.quote && !line.quote.pending? }.each do |line|
+      debt_lines.select { |line| line.status == :due && line.converted_owed.nil? && line.quote && !line.quote.pending? }.each do |line|
         add(:"rate_#{line.quote.status}", line)
       end
       unless debts_confirmed?
@@ -761,6 +823,7 @@ class ZakatAssessment::Evaluation
 
       ZakatAssessment::Policy::Input.new(
         as_of: as_of,
+        currency: currency,
         data_status: overall_status,
         cash_total: total,
         debt_total: debt_total,

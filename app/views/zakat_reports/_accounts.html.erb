@@ -1,6 +1,6 @@
 <%# locals: (evaluation:) %>
 <%# The accounts in the report, one row each: name, own currency, the trusted
-    balance on the date, the user's share and what it adds in JOD, or one
+    balance on the date, the user's share and what it adds, or one
     reason it cannot yet. A row opens Account details. %>
 <% as_of = @assessment.as_of_date %>
 <% excluded = evaluation.excluded_accounts %>
@@ -28,7 +28,7 @@
                 <%= link_to account.name, edit_zakat_report_account_path(account),
                             class: "min-w-0 truncate font-medium text-primary hover:underline",
                             data: { turbo_frame: "drawer", turbo_prefetch: false }, aria: { label: t(".details_label", name: account.name) } %>
-                <span class="text-sm font-medium text-primary privacy-sensitive" data-testid="zakat-account-contribution"><%= zakat_line_status(line, line.eligible_jod) %></span>
+                <span class="text-sm font-medium text-primary privacy-sensitive" data-testid="zakat-account-contribution"><%= zakat_line_status(line, line.converted_eligible, evaluation.currency) %></span>
               </div>
               <p class="flex flex-wrap gap-x-2 text-xs text-secondary">
                 <span><%= account.currency %></span>

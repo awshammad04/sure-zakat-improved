@@ -1,6 +1,6 @@
 <%# locals: (evaluation:, result:) %>
 <% nisab = evaluation.nisab %>
-<% currency = ZakatAssessment::REPORT_CURRENCY %>
+<% currency = result.currency %>
 <% as_of = @assessment.as_of_date %>
 <%= render DS::Card.new(class: "gap-4 scroll-mt-20", id: "zakat-details", data: { testid: "zakat-details" }) do %>
   <h2 class="text-base font-medium text-primary"><%= t("zakat_reports.details.heading") %></h2>
@@ -42,21 +42,21 @@
                   <% if quote.usable? %>
                     <%= zakat_rate_text(quote) %>
                   <% else %>
-                    <span class="text-primary"><%= quote.base %></span>
+                    <span class="text-primary"><%= t(".rate_pair", base: quote.base, target: quote.target) %></span>
                   <% end %>
                 </span>
                 <span class="text-xs">
                   <%= zakat_quote_provenance(quote) %>
-                  <% if quote.base != ZakatAssessment::Rates::GOLD && (!quote.usable? || quote.status == :override) %>
+                  <% if evaluation.manual_rate_quotes.include?(quote) && (!quote.usable? || quote.status == :override) %>
                     · <%= link_to t(".enter_rate"), edit_zakat_report_rate_path(quote.base), class: "text-link underline", data: { turbo_frame: "drawer", turbo_prefetch: false } %>
                   <% end %>
                 </span>
               </li>
             <% end %>
           </ul>
-          <p class="text-xs"><%= t(".rates_note", days: ZakatAssessment::Rates::MAX_QUOTE_AGE_DAYS) %></p>
+          <p class="text-xs"><%= t(".rates_note", days: ZakatAssessment::Rates::MAX_QUOTE_AGE_DAYS, currency: currency) %></p>
         <% else %>
-          <p><%= t(".rates_none") %></p>
+          <p><%= t(".rates_none", currency: currency) %></p>
         <% end %>
       </section>
 
@@ -74,11 +74,14 @@
           <p><%= zakat_external_link(t(".publication_link"), publication.url) %> · <%= zakat_external_link(t(".decision_link"), publication.decision_url) %></p>
         <% when :gold_estimate %>
           <p class="privacy-sensitive"><%= t(".nisab_gold", grams: ZakatAssessment::Nisab::GOLD_GRAMS,
-                   price: zakat_amount_text(nisab.gold_price_per_gram, ZakatAssessment::REPORT_CURRENCY),
-                   ounce: zakat_amount_text(nisab.gold_quote.rate, ZakatAssessment::REPORT_CURRENCY),
+                   price: zakat_amount_text(ZakatAssessment::Nisab.gold_price_per_gram(nisab.gold_quote), nisab.gold_quote.target),
+                   ounce: zakat_amount_text(nisab.gold_quote.rate, nisab.gold_quote.target),
                    grams_per_ounce: ZakatAssessment::Nisab::GRAMS_PER_TROY_OUNCE.to_s("F"),
                    date: zakat_gregorian(nisab.gold_quote.quoted_on),
                    provider: zakat_provider_name(nisab.gold_quote.provider)) %></p>
+          <% if nisab.conversion_quote.status != :same %>
+            <p class="privacy-sensitive"><%= t(".nisab_converted_price", price: zakat_amount_text(nisab.gold_price_per_gram, currency)) %></p>
+          <% end %>
         <% else %>
           <p><%= t(".nisab_missing") %></p>
         <% end %>

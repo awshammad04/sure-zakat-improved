@@ -35,8 +35,8 @@
               <% case line.status %>
               <% when :due %>
                 <p class="text-sm font-medium text-primary privacy-sensitive"><%= zakat_amount(line.owed, line.currency, negative: true) %></p>
-                <% if line.currency != ZakatAssessment::REPORT_CURRENCY %>
-                  <p class="text-xs text-secondary privacy-sensitive"><%= line.owed_jod ? zakat_amount(line.owed_jod, ZakatAssessment::REPORT_CURRENCY, negative: true) : t(".rate_needed") %></p>
+                <% if line.currency != evaluation.currency %>
+                  <p class="text-xs text-secondary privacy-sensitive"><%= line.converted_owed ? zakat_amount(line.converted_owed, evaluation.currency, negative: true) : t(".rate_needed") %></p>
                 <% end %>
               <% when :excluded %>
                 <p class="text-sm text-secondary"><%= t(".excluded") %></p>

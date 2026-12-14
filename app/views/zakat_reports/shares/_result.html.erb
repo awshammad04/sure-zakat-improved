@@ -2,7 +2,9 @@
 <%# "Your share: 1,134.400 JOD" for a percentage, "Your share: 40%" for an
     amount. The data attributes let the form fill in the other field. %>
 <% percent_text = share.percent && number_with_precision(share.percent, precision: 4, strip_insignificant_zeros: true) %>
-<% amount_text = share.amount && number_with_precision(share.amount.round(3), precision: 3, strip_insignificant_zeros: true) %>
+<% currency = @assessment.calculation_currency %>
+<% precision = zakat_precision(currency) %>
+<% amount_text = share.amount && number_with_precision(share.amount.round(precision, BigDecimal::ROUND_HALF_UP), precision: precision, strip_insignificant_zeros: true) %>
 <div class="text-sm" aria-live="polite" data-testid="zakat-share-preview"
      data-percent="<%= percent_text %>" data-amount="<%= amount_text %>" data-basis="<%= share.basis %>">
   <% if share.error %>
@@ -12,8 +14,8 @@
   <% elsif share.percent && share.amount %>
     <p class="text-secondary">
       <%= t("zakat_reports.shares.your_share") %>
-      <span class="font-medium text-primary privacy-sensitive"><%= zakat_amount(share.amount, ZakatAssessment::REPORT_CURRENCY) %></span>
-      <% if account.currency != ZakatAssessment::REPORT_CURRENCY && balance %>
+      <span class="font-medium text-primary privacy-sensitive"><%= zakat_amount(share.amount, currency) %></span>
+      <% if account.currency != currency && balance %>
         <span class="privacy-sensitive">(<%= zakat_amount_text(balance * share.percent / 100, account.currency) %>)</span>
       <% end %>
     </p>

@@ -11,7 +11,7 @@
                     { required: true } %>
   </div>
   <div class="grid gap-3 sm:grid-cols-2">
-    <%= form.number_field :metal_price_per_gram, class: "privacy-sensitive privacy-sensitive-interactive", label: t("zakat_reports.assets.form.metal_price.#{kind}"), min: 0, step: "any", inputmode: "decimal",
+    <%= form.number_field :metal_price_per_gram, class: "privacy-sensitive privacy-sensitive-interactive", label: t("zakat_reports.assets.form.metal_price.#{kind}", currency: form.object.metal_price_currency || @assessment.calculation_currency), min: 0, step: "any", inputmode: "decimal",
                           required: kind == "silver" %>
     <%= form.date_field :metal_price_on, label: t("zakat_reports.assets.form.metal_price_on"), max: @assessment.as_of_date.iso8601,
                         required: kind == "silver" %>

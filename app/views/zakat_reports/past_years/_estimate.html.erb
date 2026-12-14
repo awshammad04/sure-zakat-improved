@@ -11,5 +11,6 @@
     <%= render "zakat_reports/past_years/status", calculation: review.status, payment: zakat_payment_status(due, paid), paid: paid, currency: currency %>
   </div>
   <%= render "zakat_reports/past_years/estimate_figures", review: review, currency: currency %>
+  <%= render "zakat_reports/preferred_amount", amount: due, quote: @evaluation.preferred_quote(review.end_on) %>
   <%= render "zakat_reports/past_years/payments", end_on: review.end_on, payments: payments, due: due, paid: paid, currency: currency %>
 <% end %>

@@ -1,28 +1,30 @@
 <%# locals: (form:, choice:, account:, balance:, quote:, preview_url:) %>
-<%# The share as a percentage or as an amount in JOD: whichever the user
+<%# The share as a percentage or as an amount in the calculation currency: whichever the user
     types, the server works out the other from the value on the report date
     and that date's rate, and fills it in. Only the percentage is saved. %>
+<% currency = @assessment.calculation_currency %>
+<% precision = zakat_precision(currency) %>
 <% fraction = choice.share_fraction %>
-<% base_jod = balance && quote&.usable? ? balance * quote.rate : nil %>
-<% amount = base_jod && fraction ? (base_jod * fraction).round(3) : nil %>
+<% converted_value = balance && quote&.usable? ? balance * quote.rate : nil %>
+<% amount = converted_value && fraction ? (converted_value * fraction).round(precision, BigDecimal::ROUND_HALF_UP) : nil %>
 <div class="space-y-2" data-controller="zakat-share" data-zakat-share-url-value="<%= preview_url %>" data-testid="zakat-share-fields">
   <%= hidden_field_tag "zakat_account_choice[share_basis]", "percent", id: nil, data: { zakat_share_target: "basis" } %>
   <div class="grid gap-3 sm:grid-cols-2">
     <%= form.number_field :share_percent, label: t("zakat_reports.shares.percent"), min: 0, max: 100, step: "any", inputmode: "decimal",
                           value: (fraction && number_with_precision(fraction * 100, precision: 4, strip_insignificant_zeros: true)),
                           data: { zakat_share_target: "percent", action: "input->zakat-share#fromPercent" } %>
-    <%= form.number_field :share_amount, class: "privacy-sensitive privacy-sensitive-interactive", label: t("zakat_reports.shares.amount"), min: 0, step: "any", inputmode: "decimal",
-                          value: (amount && number_with_precision(amount, precision: 3, strip_insignificant_zeros: true)),
-                          disabled: base_jod.nil?,
+    <%= form.number_field :share_amount, class: "privacy-sensitive privacy-sensitive-interactive", label: t("zakat_reports.shares.amount", currency: currency), min: 0, step: "any", inputmode: "decimal",
+                          value: (amount && number_with_precision(amount, precision: precision, strip_insignificant_zeros: true)),
+                          disabled: converted_value.nil?,
                           data: { zakat_share_target: "amount", action: "input->zakat-share#fromAmount" } %>
   </div>
   <%= turbo_frame_tag "zakat_share_preview", data: { zakat_share_target: "frame", action: "turbo:frame-load->zakat-share#filled" } do %>
     <%= render "zakat_reports/shares/result", share: ZakatShareInput::Share.new(percent: fraction && fraction * 100, amount: amount, basis: "percent", error: nil),
                account: account, balance: balance, quote: quote %>
   <% end %>
-  <% if base_jod.nil? %>
-    <p class="text-xs text-secondary"><%= t("zakat_reports.shares.no_value") %></p>
+  <% if converted_value.nil? %>
+    <p class="text-xs text-secondary"><%= t("zakat_reports.shares.no_value", currency: currency) %></p>
   <% else %>
-    <p class="text-xs text-secondary privacy-sensitive"><%= t("zakat_reports.shares.of_value", value: zakat_amount_text(base_jod, ZakatAssessment::REPORT_CURRENCY)) %></p>
+    <p class="text-xs text-secondary privacy-sensitive"><%= t("zakat_reports.shares.of_value", value: zakat_amount_text(converted_value, currency)) %></p>
   <% end %>
 </div>

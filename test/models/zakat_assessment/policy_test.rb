@@ -8,7 +8,7 @@ class ZakatAssessment::PolicyTest < ActiveSupport::TestCase
 
   def result(**overrides)
     input = {
-      as_of: AS_OF, data_status: :ready,
+      as_of: AS_OF, currency: "JOD", data_status: :ready,
       cash_total: BigDecimal("7134.4"), debt_total: BigDecimal("100"),
       blocking: [], conditions: [],
       nisab_amount: BigDecimal("7000"), nisab_estimated: false,

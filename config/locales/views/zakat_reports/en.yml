@@ -2,10 +2,15 @@
 en:
   zakat_reports:
     title: Zakat
+    currency_fallback: "%{primary} is your family's primary currency. It falls outside the national currencies Zakat supports with up to %{precision} decimal places. %{currency} is the fallback currency for Zakat calculations."
     disabled: The Zakat report is turned off. Turn it on in Settings → Preferences.
     common:
       unavailable: Not available yet
+    preferred_amount:
+      converted_html: "Equivalent Zakat due in your preferred currency, %{amount} as of %{date}"
+      unavailable: "%{currency} equivalent unavailable as of %{date}"
     show:
+      calculation_currency: "Calculation currency %{currency}"
       change_date: Change date
       review_details: Review details
       update_accounts: Update accounts
@@ -91,14 +96,14 @@ en:
       unreflected_activity: "%{name} has activity after its last stored balance."
       foreign_currency_activity: "%{name} has entries in another currency, and Sure can't show which rate they used."
       negative_balance: "%{name} is overdrawn on this date."
-      rate_unsupported: No provider quotes %{currency} to JOD.
-      rate_unavailable: The %{currency} to JOD rate for this date couldn't be fetched.
-      rate_stale: The latest %{currency} to JOD rate is too old for this date.
+      rate_unsupported: No provider quotes %{currency} to %{target}.
+      rate_unavailable: The %{currency} to %{target} rate for this date couldn't be fetched.
+      rate_stale: The latest %{currency} to %{target} rate is too old for this date.
       coverage_unconfirmed: Confirm whether all your cash on %{date} is in these accounts.
       debt_review: Check what was due and unpaid on %{name}.
       debts_unconfirmed: Confirm your debts due on %{date}.
       debts_changed: Your debts changed since you confirmed them. Confirm them again.
-      nisab_missing: No dated gold price is available for %{date} yet, so the Nisab can't be set.
+      nisab_missing: A dated gold price or the rate needed to value Nisab is unavailable for %{date}.
       balances_behind: Some balances are behind and no update is running.
       interest_exceeds_share: The interest entered for %{name} is more than your share of it.
       purpose_unanswered: Say why you hold %{name}.
@@ -193,7 +198,7 @@ en:
           none: 'No'
           present: 'Yes'
         share_legend: How much of this account is yours?
-        share_hint: Type a percentage or an amount in JOD; the other is worked out for you. Being able to see an account in Sure doesn't make its money yours.
+        share_hint: Type a percentage or an amount in %{currency}; the other is worked out for you. Being able to see an account in Sure doesn't make its money yours.
         dated_change: Did this change on a date? (optional)
         effective_on: Applies from (optional)
         effective_on_hint: Leave blank if this was true on every date. Earlier dates will ask again.
@@ -373,9 +378,9 @@ en:
           not_worked_out: Not worked out
           none_due: No Zakat due
         estimate_end: Hawl year ended on
-        estimate_wealth: What you held, in JOD
-        estimate_debts: Debts due then, in JOD
-        estimate_nisab: Nisab that day, in JOD (if known)
+        estimate_wealth: What you held, in %{currency}
+        estimate_debts: Debts due then, in %{currency}
+        estimate_nisab: Nisab that day, in %{currency} (if known)
         estimate_basis: What supports this estimate
         estimate_basis_placeholder: Bank statement from that year, savings book, family records…
         save_estimate: Save estimate
@@ -442,7 +447,7 @@ en:
         heading: Payments
         paid: "Paid: %{amount}"
         remaining: "Remaining: %{amount}"
-        amount: Amount (JOD)
+        amount: Amount (%{currency})
         paid_on: Paid on
         note: Note (optional)
         record: Record payment
@@ -461,7 +466,7 @@ en:
       heading: Your wealth against Nisab, day by day
       past_years: Review past years
       empty: The day-by-day chart appears once Sure can read your Hawl from your records. You can still review past years, record payments, or add an estimate for a year before your records.
-      subheading: "Your share of wealth before debts, in JOD at each day's rates. The Hawl is read before debts. The report and each anniversary calculation separately deduct debts due and unpaid on their own date, so their eligible base can be lower than this line."
+      subheading: "Your share of wealth before debts, in %{currency} at each day's rates. The Hawl is read before debts. The report and each anniversary calculation separately deduct debts due and unpaid on their own date, so their eligible base can be lower than this line."
       aria: Chart of your wealth before debts against Nisab from %{from} to %{to}. The same figures are in the table below it.
       legend:
         wealth: Wealth before debts
@@ -591,15 +596,17 @@ en:
         same: Same currency
       retrieved: retrieved %{time}
       enter_rate: Enter rate
-      rates_note: Every amount is converted to JOD at the quote for the assessment date. If there's none that day, the last quote from up to %{days} days earlier is used and the result is an estimate. A later quote is never used for an earlier date.
-      rates_none: All amounts are already in JOD.
+      rates_note: Every amount is converted to %{currency} at the quote for the assessment date. If there's none that day, the last quote from up to %{days} days earlier is used and the result is an estimate. A later quote is never used for an earlier date.
+      rates_none: All amounts are already in %{currency}.
       nisab_heading: Nisab
       nisab_published: "%{authority} published %{amount} (decided %{decided}, published %{published}). Sure uses it from %{from} to %{until}, the season it was announced for."
       publication_link: Publication
       decision_link: Council decision
       nisab_gold: "%{grams} g × %{price} per gram. The gram price is the gold quote of %{ounce} per troy ounce ÷ %{grams_per_ounce} g, using the %{provider} quote dated %{date}."
-      nisab_missing: No published figure covers this date and no dated gold price is available yet.
-      nisab_pending: Getting the gold price for this date.
+      nisab_converted_price: "In the assessment currency, that is %{price} per gram using the dated rate above."
+      rate_pair: "%{base} to %{target}"
+      nisab_missing: The dated gold price or the exchange rate needed for Nisab is unavailable.
+      nisab_pending: Getting the dated quotes needed for Nisab.
       nisab_reference: Dar al-Ifta's announcement of 23 Feb 2026 (7,000 JOD, for Ramadan 1447) is shown for reference only. The Nisab follows the day's gold price on every date, Ramadan included, so it never switches to a fixed figure for a few weeks and back.
       hawl_heading: Hawl and Hijri dates
       hijri_convention: 'The Hawl is taken from the dates Sure records money entering your accounts: it starts on the first day your share of cash (and of anything held for sale) reached that day''s Nisab, after the last day it was all gone, and completes on the same Hijri day a year later. A dip below Nisab with some money left doesn''t reset it. Hijri dates use the tabular Islamic calendar (islamic-civil); local moon sighting can differ by a day or two, which you can correct.'
@@ -658,14 +665,14 @@ en:
     rates:
       edit:
         title: "%{currency} rate"
-        intro: No provider could give a %{currency} to JOD rate for %{date}. Enter one with its source. The result will be an estimate.
+        intro: No provider could give a %{currency} to %{target} rate for %{date}. Enter one with its source. The result will be an estimate.
         errors_title: Please check the rate
         errors:
           rate: Enter a rate above zero.
           'on': The date must be the assessment date or up to %{days} days before it.
           source_title: Enter where the rate comes from.
           source_url: The source link must start with http:// or https://.
-        rate: 1 %{currency} = ? JOD
+        rate: 1 %{currency} = ? %{target}
         date: Date of the rate
         source_title: Source
         source_url: Source link (optional)
@@ -732,9 +739,9 @@ en:
       S25: Palestinian Dar al-Ifta, fatwa 803 on the Zakat of livestock (no online copy linked)
     shares:
       percent: My share (%)
-      amount: Your share (JOD)
+      amount: Your share (%{currency})
       your_share: 'Your share:'
-      no_value: The JOD amount needs this account's value and rate on the report date; type a percentage instead.
+      no_value: The %{currency} amount needs this account's value and rate on the report date; type a percentage instead.
       of_value: Of %{value} on the report date.
       errors:
         needs_balance: There is no value on the report date to work out a percentage from. Type a percentage instead.
@@ -819,8 +826,8 @@ en:
           gold: Karat
           silver: Fineness
         metal_price:
-          gold: Price per gram in JOD (optional)
-          silver: Price per gram in JOD
+          gold: Price per gram in %{currency} (optional)
+          silver: Price per gram in %{currency}
         metal_price_on: Date of that price
         metal_rule:
           gold: Gold's own Nisab is 85 g of pure gold (Israa 116, p. 55). Gold kept as savings is added to your money and compared with the gold-based Nisab (Fatawa vol. 6, p. 65). Leave the price blank to use the day's published gold price.

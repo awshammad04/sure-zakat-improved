@@ -9,12 +9,15 @@
         <%= render DS::Link.new(text: t(".change_date"), href: edit_zakat_report_date_path, variant: "secondary", size: :sm, icon: "calendar",
                                 data: { turbo_frame: "drawer", turbo_prefetch: false }) %>
       </div>
+      <p class="text-xs text-secondary"><%= t(".calculation_currency", currency: result.currency) %></p>
     </div>
 
     <% unless evaluation.no_accounts? %>
       <%= render DS::Link.new(text: t(".update_accounts"), variant: "secondary", icon: "wallet", href: "#zakat-accounts") %>
     <% end %>
   </header>
+
+  <%= render "zakat_reports/currency_fallback", assessment: @assessment %>
 
   <% if evaluation.no_accounts? %>
     <%= render "zakat_reports/empty" %>

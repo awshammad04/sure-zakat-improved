@@ -14,7 +14,7 @@
       <% label = key == :due && !applies ? "zakat_reports.past_years.estimate.saved_due" : "zakat_reports.past_years.year.lines.#{key}" %>
       <%= tag.div class: "flex items-center justify-between gap-3 px-3 py-1.5", data: { testid: testid } do %>
         <dt class="text-secondary"><%= t(label) %></dt>
-        <dd class="font-medium text-primary privacy-sensitive"><%= amount.nil? ? t("zakat_reports.past_years.estimate.open") : zakat_amount(amount, currency) %></dd>
+        <dd class="font-medium text-primary privacy-sensitive"><%= amount.nil? ? t("zakat_reports.past_years.estimate.open") : zakat_amount(amount, estimate.currency) %></dd>
       <% end %>
     <% end %>
   </dl>

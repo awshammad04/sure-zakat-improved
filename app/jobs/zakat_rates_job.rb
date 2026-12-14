@@ -58,12 +58,11 @@ class ZakatRatesJob < ApplicationJob
   private
     def fetch_rates(family, single_dates, series)
       source = ZakatAssessment::RateSource.default(family: family)
-      target = ZakatAssessment::Rates::TARGET
-      single_dates.each do |base, on|
+      single_dates.each do |base, on, target|
         source.fetch(base: base, quote: target, on: on)
       end
       series.each do |request|
-        stored = source.fetch_series(base: request.base, quote: target, from: request.from, to: request.to)
+        stored = source.fetch_series(base: request.base, quote: request.target, from: request.from, to: request.to)
         ZakatAssessment::Rates.record_series_result(request, stored)
       end
     end

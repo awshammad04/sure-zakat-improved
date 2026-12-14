@@ -1,4 +1,4 @@
-# The Nisab threshold in JOD for a report date (rule R01, sources S03, S05).
+# The Nisab threshold in the calculation currency (rule R01, sources S03, S05).
 #
 # 1. An official publication that is used as the Nisab (role :nisab) and
 #    whose context covers the date: its published JOD amount, authority and
@@ -15,6 +15,7 @@
 # The user cannot set their own threshold or gold price. A synthetic or
 # estimated value is never shown as published.
 class ZakatAssessment::Nisab
+  GOLD_CURRENCY = "JOD".freeze
   GOLD_GRAMS = 85
   GRAMS_PER_TROY_OUNCE = BigDecimal("31.1034768")
 
@@ -49,11 +50,21 @@ class ZakatAssessment::Nisab
   # kind :published or :gold_estimate.
   # reference: an official figure shown beside the estimate for this date,
   # not used as the Nisab.
-  Result = Data.define(:status, :kind, :amount, :publication, :gold_quote, :gold_price_per_gram, :on, :reference) do
-    def initialize(reference: nil, **attributes) = super
+  Result = Data.define(:status, :kind, :amount, :publication, :gold_quote, :gold_price_per_gram, :on, :reference, :conversion_quote) do
+    def initialize(reference: nil, conversion_quote: nil, **attributes) = super
     def ready? = status == :ready
     def published? = kind == :published
-    def estimated? = ready? && !published?
+    def estimated? = ready? && (!published? || conversion_quote&.estimated?)
+    def quotes = [ gold_quote, conversion_quote ].compact
+  end
+
+  GoldPrice = Data.define(:quote, :conversion_quote) do
+    def per_gram
+      price = ZakatAssessment::Nisab.gold_price_per_gram(quote)
+      conversion_quote.convert(price)
+    end
+
+    def quotes = [ quote, conversion_quote ]
   end
 
   class << self
@@ -85,26 +96,39 @@ class ZakatAssessment::Nisab
     @rates = rates
   end
 
-  def resolve(on: assessment.as_of_date)
+  def resolve(on: assessment.as_of_date, &lookup)
     if (publication = self.class.publication_for(on))
-      return result(:ready, :published, publication.amount, on, publication: publication)
+      conversion = observed_quote(publication.currency, assessment.calculation_currency, on, &lookup)
+      amount = conversion.convert(publication.amount)
+      status = amount ? :ready : (conversion.pending? ? :pending : :missing)
+      return result(status, :published, amount, on, publication: publication, conversion_quote: conversion)
     end
 
-    gold = rates.quote(ZakatAssessment::Rates::GOLD, on: on)
-    if (per_gram = self.class.gold_price_per_gram(gold))
-      result(:ready, :gold_estimate, self.class.from_gold_price_per_gram(per_gram), on, gold_quote: gold, gold_price_per_gram: per_gram)
-    elsif gold.pending?
-      result(:pending, :gold_estimate, nil, on, gold_quote: gold)
-    else
-      result(:missing, nil, nil, on, gold_quote: gold)
-    end
+    gold = gold_price(on, &lookup)
+    per_gram = gold.per_gram
+    status = per_gram ? :ready : (gold.quotes.any?(&:pending?) ? :pending : :missing)
+    result(status, :gold_estimate, (self.class.from_gold_price_per_gram(per_gram) if per_gram), on,
+           gold_quote: gold.quote, gold_price_per_gram: per_gram, conversion_quote: gold.conversion_quote)
+  end
+
+  def gold_price(on, &lookup)
+    gold = observed_quote(ZakatAssessment::Rates::GOLD, GOLD_CURRENCY, on, &lookup)
+    conversion = observed_quote(GOLD_CURRENCY, assessment.calculation_currency, on, &lookup)
+    GoldPrice.new(quote: gold, conversion_quote: conversion)
   end
 
   private
     attr_reader :assessment, :rates
 
-    def result(status, kind, amount, on, publication: nil, gold_quote: nil, gold_price_per_gram: nil)
+    def observed_quote(base, target, on)
+      return yield(base, target, on) if block_given?
+
+      rates.quote(base, on: on, target: target, manual: false)
+    end
+
+    def result(status, kind, amount, on, publication: nil, gold_quote: nil, gold_price_per_gram: nil, conversion_quote: nil)
       Result.new(status: status, kind: kind, amount: amount, publication: publication, gold_quote: gold_quote,
-                 gold_price_per_gram: gold_price_per_gram, on: on, reference: self.class.reference_for(on))
+                 gold_price_per_gram: gold_price_per_gram, on: on, reference: self.class.reference_for(on),
+                 conversion_quote: conversion_quote)
     end
 end

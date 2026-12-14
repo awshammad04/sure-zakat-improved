@@ -1,0 +1,9 @@
+<%# locals: (assessment:) %>
+<% if (primary = assessment.unsupported_primary_currency) %>
+  <div data-testid="zakat-currency-fallback">
+    <%= render DS::Alert.new(variant: :info,
+                            message: t("zakat_reports.currency_fallback",
+                                       primary: primary, currency: assessment.calculation_currency,
+                                       precision: ZakatAssessment::MAX_AMOUNT_PRECISION)) %>
+  </div>
+<% end %>

@@ -1,6 +1,6 @@
 <%# locals: (group:, line:, currency:) %>
 <%# One item under "See what counted": what it is, in plain sentences why it
-    counts or not, its own currency and dated value or rate, and its JOD
+    counts or not, its own currency and dated value or rate, and its converted
     contribution (or what is missing, with the fix). %>
 <% as_of = @assessment.as_of_date %>
 <% account = line.account %>
@@ -32,7 +32,7 @@
   <% notes << share_note.(line.share) %>
   <% notes << t(".interest", amount: zakat_amount_text(line.interest.to_d, native)) if line.ok? && line.interest.to_d.positive? %>
   <% notes << rate_note.(line.quote) if line.ok? %>
-  <% value = line.ok? ? zakat_amount(line.eligible_jod, currency) : nil %>
+  <% value = line.ok? ? zakat_amount(line.converted_eligible, currency) : nil %>
   <% fix = ZakatAssessment::Evaluation::Reason.new(key: line.reason, subject: account) unless line.ok? || %i[rate_pending balance_not_current].include?(line.reason) %>
 <% when :assets %>
   <% choice = line.choice %>
@@ -47,22 +47,22 @@
   <% elsif line.counted? %>
     <% notes << share_note.(line.share) %>
     <% if choice.metal? %>
-      <% price = line.owned.positive? ? line.contribution_jod / line.owned : nil %>
-      <% source = if line.quote then t(".metal_price_gold", date: zakat_gregorian(line.quote.quoted_on || line.quote.requested_on))
+      <% price = line.owned.positive? ? line.converted_contribution / line.owned : nil %>
+      <% source = if line.quote&.base == ZakatAssessment::Rates::GOLD then t(".metal_price_gold", date: zakat_gregorian(line.quote.quoted_on || line.quote.requested_on))
                   else t(".metal_price_entered", date: (choice.metal_price_on ? zakat_gregorian(choice.metal_price_on) : t(".unknown")))
                   end %>
       <% notes << t(".metal", grams: number_with_precision(line.owned, precision: 3, strip_insignificant_zeros: true), price: (price ? zakat_amount_text(price, currency) : t(".unknown")), source: source) %>
     <% elsif line.reading.respond_to?(:balance) && line.reading.balance %>
       <% notes << t(".valuation", amount: zakat_amount_text(line.reading.balance, native), date: zakat_gregorian(line.reading.balance_date)) %>
     <% end %>
-    <% notes << rate_note.(line.quote) unless choice.metal? %>
+    <% notes << rate_note.(line.quote) unless line.quote&.base == ZakatAssessment::Rates::GOLD %>
   <% end %>
   <% value = if line.counted? && !line.held then tag.span(t(".not_counted"), class: "text-secondary")
-             elsif line.counted? then zakat_amount(line.contribution_jod, currency)
+             elsif line.counted? then zakat_amount(line.converted_contribution, currency)
              elsif line.excluded? then tag.span(t(line.needs_review? ? ".needs_review" : ".not_counted"), class: line.needs_review? ? "text-warning" : "text-secondary")
              end %>
   <% if !line.ok? && !%i[rate_pending balance_not_current].include?(line.reason) %>
-    <% fix = ZakatAssessment::Evaluation::Reason.new(key: line.reason, subject: account) %>
+    <% fix = ZakatAssessment::Evaluation::Reason.new(key: line.reason, subject: line.reason_subject) %>
   <% elsif line.needs_review? %>
     <% fix = ZakatAssessment::Evaluation::Reason.new(key: line.purpose == "grazing" ? :livestock_needs_review : :jewelry_needs_review, subject: account) %>
   <% end %>
@@ -72,8 +72,8 @@
     <% notes << (line.due_on ? t(".debt_due", date: zakat_gregorian(line.due_on)) : t(".debt_due_undated")) %>
     <% notes << t(".debt_share", percent: zakat_percent(line.share)) if line.share && line.share < 1 %>
     <% notes << rate_note.(line.quote) %>
-    <% value = line.owed_jod ? zakat_amount(line.owed_jod, currency, negative: true) : nil %>
-    <% if line.owed_jod.nil? && line.quote && !line.quote.pending? %>
+    <% value = line.converted_owed ? zakat_amount(line.converted_owed, currency, negative: true) : nil %>
+    <% if line.converted_owed.nil? && line.quote && !line.quote.pending? %>
       <% fix = ZakatAssessment::Evaluation::Reason.new(key: :"rate_#{line.quote.status}", subject: line) %>
     <% end %>
   <% when :review %>

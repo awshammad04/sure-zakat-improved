@@ -12,6 +12,7 @@ class ZakatReportTest < ApplicationSystemTestCase
 
   setup do
     ensure_tailwind_build
+    zakat_user.family.update!(currency: "JOD")
     Account::MarketDataImporter.any_instance.stubs(:import_all)
     ZakatAssessment::Rates.stubs(:series_requests).returns([])
     today = Date.current

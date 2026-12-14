@@ -66,9 +66,9 @@ module ZakatReportsHelper
 
   # "1 USD = 0.709 JOD", the direction every rate is used in.
   def zakat_rate_text(quote)
-    rate = number_with_precision(quote.rate, precision: 6, strip_insignificant_zeros: true, delimiter: ",")
+    rate = number_with_precision(quote.rate, precision: 8, significant: true, strip_insignificant_zeros: true, delimiter: ",")
     unit = quote.base == ZakatAssessment::Rates::GOLD ? t("zakat_reports.details.gold_unit") : "1 #{quote.base}"
-    tag.span("#{unit} = #{rate} #{ZakatAssessment::Rates::TARGET}", class: "whitespace-nowrap tabular-nums privacy-sensitive")
+    tag.span("#{unit} = #{rate} #{quote.target}", class: "whitespace-nowrap tabular-nums privacy-sensitive")
   end
 
   def zakat_percent(fraction)
@@ -107,7 +107,8 @@ module ZakatReportsHelper
   def zakat_reason_text(reason)
     subject = reason.subject
     name = subject.respond_to?(:name) ? subject.name : nil
-    t("zakat_reports.reasons.#{reason.key}", name: name, currency: (subject.respond_to?(:currency) ? subject.currency : nil),
+    currency = subject.respond_to?(:currency) ? subject.currency : (subject if subject.is_a?(String))
+    t("zakat_reports.reasons.#{reason.key}", name: name, target: @assessment.calculation_currency, currency: currency,
       date: zakat_gregorian(@assessment.as_of_date), default: t("zakat_reports.reasons.fallback"))
   end
 
@@ -217,10 +218,10 @@ module ZakatReportsHelper
                                    label: t("zakat_reports.details.lines.zakat.#{result.verdict}", default: t("zakat_reports.details.lines.zakat.default")), value: amount)
   end
 
-  # A line's last column: its JOD contribution, or one short reason.
-  def zakat_line_status(line, amount)
+  # A line's last column is its converted contribution or the reason it is unavailable.
+  def zakat_line_status(line, amount, currency)
     if line.ok?
-      zakat_amount(amount, ZakatAssessment::REPORT_CURRENCY)
+      zakat_amount(amount, currency)
     else
       tag.span(t("zakat_reports.line_reasons.#{line.reason}", default: t("zakat_reports.line_reasons.fallback")), class: "text-warning")
     end
@@ -286,7 +287,7 @@ module ZakatReportsHelper
     part = ->(lines) do
       next nil unless lines.all?(&:ok?)
 
-      lines.select { |line| line.counted? && line.held }.sum(BigDecimal("0"), &:contribution_jod)
+      lines.select { |line| line.counted? && line.held }.sum(BigDecimal("0"), &:converted_contribution)
     end
     amounts = {
       cash: (evaluation.account_lines.all?(&:ok?) ? evaluation.known_cash_total : nil),
@@ -389,7 +390,7 @@ module ZakatReportsHelper
     return nil if points.empty?
 
     data = {
-      currency: ZakatAssessment::REPORT_CURRENCY,
+      currency: evaluation.currency, precision: zakat_precision(evaluation.currency),
       from: from.iso8601, to: to.iso8601, as_of: as_of.iso8601,
       points: points.map { |point| zakat_hawl_chart_point(point) },
       hawl: info && { start: info.cycle_start.iso8601, due: info.due.iso8601, days: (info.due - info.cycle_start).to_i },
@@ -413,7 +414,7 @@ module ZakatReportsHelper
     return nil if points.empty?
 
     data = {
-      currency: ZakatAssessment::REPORT_CURRENCY,
+      currency: evaluation.currency, precision: zakat_precision(evaluation.currency),
       from: from.iso8601, to: year.end_on.iso8601, as_of: year.end_on.iso8601,
       points: points.map { |point| zakat_hawl_chart_point(point) },
       hawl: { start: year.start.iso8601, due: year.end_on.iso8601, days: (year.end_on - year.start).to_i },
@@ -432,8 +433,9 @@ module ZakatReportsHelper
 
   private
     def zakat_hawl_chart_point(point)
-      { d: point.date.iso8601, w: point.wealth&.round(3)&.to_f,
-        n: point.nisab&.round(3)&.to_f, h: zakat_hijri(point.date) }
+      gap = point.wealth - point.nisab if point.wealth && point.nisab
+      { d: point.date.iso8601, w: point.wealth&.to_f,
+        n: point.nisab&.to_f, gap: gap&.to_f, h: zakat_hijri(point.date) }
     end
 
     # The dates marked on the chart, each with its own short date so the

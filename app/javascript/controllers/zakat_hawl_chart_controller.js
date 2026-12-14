@@ -8,10 +8,6 @@ import {
 
 const parseDate = d3.timeParse("%Y-%m-%d");
 const formatDate = d3.timeFormat("%-d %B %Y");
-const amountFormat = new Intl.NumberFormat("en-US", {
-  minimumFractionDigits: 3,
-  maximumFractionDigits: 3,
-});
 
 const WEALTH_COLOR = "var(--color-blue-500)";
 const BELOW_COLOR = "var(--color-warning)";
@@ -30,7 +26,7 @@ const AXIS_BAND = 22;
 const HIJRI_BAND = 18;
 
 // The Zakat report's day-by-day chart: the user's wealth before debts (a line
-// with a light wash) against each day's Nisab (a smooth line), on one JOD
+// with a light wash) against each day's Nisab (a smooth line), on one currency
 // axis. On days below Nisab the shortfall between the two is shaded; the
 // Hawl's start, the report date and
 // its completion are marked; Hijri months run under the Gregorian axis, the
@@ -87,6 +83,7 @@ export default class extends Controller {
       date: parseDate(p.d),
       wealth: p.w,
       nisab: p.n,
+      gap: p.gap,
       hijri: p.h,
     }));
     if (points.length === 0) return null;
@@ -112,6 +109,7 @@ export default class extends Controller {
       to: parseDate(raw.to),
       asOf: parseDate(raw.as_of),
       currency: raw.currency,
+      precision: raw.precision,
       hawl: raw.hawl && {
         start: parseDate(raw.hawl.start),
         due: parseDate(raw.hawl.due),
@@ -270,7 +268,7 @@ export default class extends Controller {
       p.wealth != null &&
       p.nisab != null &&
       p.wealth > 0 &&
-      p.wealth < p.nisab;
+      p.gap < 0;
     const clipId = `zakat-shortfall-${Math.random().toString(36).slice(2)}`;
     series
       .append("clipPath")
@@ -684,6 +682,10 @@ export default class extends Controller {
   _fillTooltip(point, data) {
     const tooltip = this._tooltip;
     const labels = data.labels;
+    const amountFormat = new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: data.precision,
+      maximumFractionDigits: data.precision,
+    });
     const amount = (value) => `${amountFormat.format(value)} ${data.currency}`;
     tooltip.replaceChildren();
 
@@ -715,8 +717,8 @@ export default class extends Controller {
       "h-0.5 rounded-full bg-current text-primary",
     );
 
-    if (point.wealth != null && point.nisab != null) {
-      const gap = point.wealth - point.nisab;
+    if (point.gap != null) {
+      const gap = point.gap;
       const status = document.createElement("div");
       status.className = "mt-1 text-xs text-secondary";
       status.textContent = `${gap < 0 ? labels.below : labels.above} ${amount(Math.abs(gap))}`;

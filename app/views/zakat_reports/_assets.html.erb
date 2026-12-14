@@ -2,7 +2,7 @@
 <%# The user's own assets: homes, land, vehicles, trade inventory, gold,
     silver, livestock and anything else, added here or in Sure. Each says why
     it is held; what is held for sale or kept as savings adds the user's
-    share of its dated value in JOD. Grazing herds and jewelry beyond what is
+    share of its dated value. Grazing herds and jewelry beyond what is
     customary show Needs review and add nothing. %>
 <% lines = evaluation.asset_lines %>
 <section id="zakat-assets" class="space-y-3 scroll-mt-20" aria-labelledby="zakat-assets-heading" data-testid="zakat-assets">
@@ -62,7 +62,7 @@
                 <span class="text-sm text-secondary" data-testid="zakat-asset-contribution"><%= t(".not_held") %></span>
               <% elsif line.counted? %>
                 <% if review %><span class="text-sm text-warning" data-testid="zakat-asset-review"><%= t(".needs_review") %></span><% end %>
-                <span class="text-sm font-medium text-primary privacy-sensitive" data-testid="zakat-asset-contribution"><%= zakat_amount(line.contribution_jod, ZakatAssessment::REPORT_CURRENCY) %></span>
+                <span class="text-sm font-medium text-primary privacy-sensitive" data-testid="zakat-asset-contribution"><%= zakat_amount(line.converted_contribution, evaluation.currency) %></span>
               <% else %>
                 <span class="text-sm text-warning" data-testid="zakat-asset-contribution"><%= t("zakat_reports.line_reasons.#{line.reason}", default: t("zakat_reports.line_reasons.fallback")) %></span>
               <% end %>

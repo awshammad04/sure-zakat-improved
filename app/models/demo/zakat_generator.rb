@@ -71,8 +71,7 @@ class Demo::ZakatGenerator
 
   private
     def create_family
-      # Family settings as in Sure's default demo (USD, English); the Zakat
-      # report works in JOD whatever the family currency is.
+      # The walkthrough pairs a USD family with an existing JOD report.
       family = Family.create!(name: FAMILY_NAME, currency: "USD", locale: "en", country: "PS",
                               timezone: "Asia/Hebron", date_format: "%m-%d-%Y")
       family.users.create!(email: EMAIL, first_name: "Demo", last_name: "User", role: "admin",
@@ -119,7 +118,7 @@ class Demo::ZakatGenerator
     # The finished state: every question answered, for a quick check. The
     # live demo starts without it and answers the questions on screen.
     def create_report(current, savings, wallet, home, land, car, old_savings)
-      assessment = ZakatAssessment.start_for!(user)
+      assessment = ZakatAssessment.start_for!(user, calculation_currency: "JOD")
       assessment.update!(as_of_date: REPORT_DATE)
       { current => 100, savings => 40, wallet => 100, old_savings => 100 }.each do |account, percent|
         assessment.account_choices.find_by!(account: account).update!(share_percent: percent, interest_status: "none")

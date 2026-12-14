@@ -1,6 +1,6 @@
 # The Zakat on recorded cash calculation and its result states, independent
 # of how the figures were read (spec §11–§12). Given amounts already
-# converted to JOD it returns one result; it never reads the database.
+# in one calculation currency it returns one result; it never reads the database.
 #
 #   base  = max(cash − eligible debt due, 0)
 #   zakat = 2.5% × base, when base ≥ Nisab and the lunar year is complete
@@ -18,15 +18,14 @@
 #   6. otherwise                                → :zakat_due
 class ZakatAssessment::Policy
   RATE = BigDecimal("0.025")
-  CURRENCY = "JOD".freeze
   ZERO = BigDecimal("0")
 
   def self.base_for(wealth, debts)
     [ wealth - debts, ZERO ].max if wealth && debts
   end
 
-  def self.amount_for(base)
-    (base * RATE).round(Money::Currency.new(CURRENCY).default_precision, BigDecimal::ROUND_HALF_UP)
+  def self.amount_for(base, currency:)
+    (base * RATE).round(Money::Currency.new(currency).default_precision, BigDecimal::ROUND_HALF_UP)
   end
 
   Hawl = Data.define(:status, :start_date, :due_date) do
@@ -35,7 +34,7 @@ class ZakatAssessment::Policy
     def self.unknown = new(status: :unknown, start_date: nil, due_date: nil)
   end
 
-  Input = Data.define(:as_of, :data_status, :cash_total, :debt_total, :blocking, :conditions, :nisab_amount, :nisab_estimated, :hawl)
+  Input = Data.define(:as_of, :currency, :data_status, :cash_total, :debt_total, :blocking, :conditions, :nisab_amount, :nisab_estimated, :hawl)
 
   Result = Data.define(
     :as_of, :currency, :verdict, :cash_total, :debt_total, :base,
@@ -59,9 +58,9 @@ class ZakatAssessment::Policy
     elsif hawl.status == :in_progress
       build(:hawl_in_progress)
     elsif conditions.any?
-      build(:estimated, amount: self.class.amount_for(base))
+      build(:estimated, amount: self.class.amount_for(base, currency: input.currency))
     else
-      build(:zakat_due, amount: self.class.amount_for(base))
+      build(:zakat_due, amount: self.class.amount_for(base, currency: input.currency))
     end
   end
 
@@ -112,7 +111,7 @@ class ZakatAssessment::Policy
       ready = !%i[updating review_needed].include?(verdict)
       Result.new(
         as_of: input.as_of,
-        currency: CURRENCY,
+        currency: input.currency,
         verdict: verdict,
         cash_total: input.cash_total,
         debt_total: input.debt_total,

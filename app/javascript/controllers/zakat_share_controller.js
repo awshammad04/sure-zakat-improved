@@ -2,7 +2,7 @@ import { Controller } from "@hotwired/stimulus";
 
 // Connects to data-controller="zakat-share"
 //
-// The share as a percentage or as an amount in JOD. Whichever the user types,
+// The share as a percentage or as an amount in the assessment currency. Whichever the user types,
 // the server works out the other (from the value on the report date and that
 // date's rate) and this controller fills it in. The hidden basis field tells
 // the server which one the user typed when the form is saved.

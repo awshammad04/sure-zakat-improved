@@ -24,7 +24,7 @@ class ZakatAssessment::NewAsset
   attribute :kind, :string
   attribute :name, :string
   attribute :value, :decimal
-  attribute :currency, :string, default: ZakatAssessment::REPORT_CURRENCY
+  attribute :currency, :string
   attribute :valued_on, :date
   attribute :purpose, :string
   attribute :share_percent, :decimal, default: 100
@@ -58,17 +58,19 @@ class ZakatAssessment::NewAsset
   def livestock? = ZakatAccountChoice::LIVESTOCK.include?(kind)
 
   def purity = (metal_purity if metal?)
+  def metal_price_currency = assessment&.calculation_currency
 
   def save
+    self.currency ||= assessment.calculation_currency
     return false unless valid?
 
-    amount = value || metal_value
+    amount, valuation_currency = value ? [ value, currency ] : metal_value
     return false if amount.nil?
 
     ActiveRecord::Base.transaction do
       type, attributes = ACCOUNT_TYPES.fetch(kind, [ "OtherAsset", {} ])
       @account = Account.create_and_sync(
-        { family: user.family, owner: user, name: name, balance: amount, currency: value ? currency : ZakatAssessment::REPORT_CURRENCY,
+        { family: user.family, owner: user, name: name, balance: amount, currency: valuation_currency,
           accountable_type: type, accountable_attributes: attributes },
         opening_balance_date: valued_on, skip_initial_sync: true
       )
@@ -83,17 +85,17 @@ class ZakatAssessment::NewAsset
   end
 
   private
-    # A metal's value in JOD from its weight when no value is given: pure
-    # grams at the price the user gave, or at the published gold price of
-    # that date.
+    # Keep the opening valuation in the price's own unit.
     def metal_value
       pure = metal_grams * purity
       price = metal_price_per_gram
+      price_currency = metal_price_currency
       if price.nil? && kind == "gold"
         quote = ZakatAssessment::Rates.new(assessment, today: Date.current).quote(ZakatAssessment::Rates::GOLD, on: valued_on)
         price = quote.rate / ZakatAssessment::Nisab::GRAMS_PER_TROY_OUNCE if quote.usable?
+        price_currency = quote.target
       end
-      return (pure * price).round(3) if price
+      return [ (pure * price).round(Money::Currency.new(price_currency).default_precision, BigDecimal::ROUND_HALF_UP), price_currency ] if price
 
       errors.add(:value, :no_gold_price)
       nil

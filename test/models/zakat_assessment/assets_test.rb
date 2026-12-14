@@ -42,7 +42,7 @@ class ZakatAssessment::AssetsTest < ActiveSupport::TestCase
     evaluation = evaluate(@report)
 
     assert_equal [ "OtherAsset", zakat_user ], [ saved.accountable_type, saved.owner ]
-    assert_in_delta (105 * GOLD_PER_GRAM).to_f, line_for(evaluation, saved).contribution_jod.to_f, 0.001
+    assert_in_delta (105 * GOLD_PER_GRAM).to_f, line_for(evaluation, saved).converted_contribution.to_f, 0.001
     assert line_for(evaluation, worn).excluded?
     refute line_for(evaluation, worn).needs_review?
     assert_in_delta (9_000 + 105 * GOLD_PER_GRAM).to_f, evaluation.result.base.to_f, 0.001
@@ -66,7 +66,7 @@ class ZakatAssessment::AssetsTest < ActiveSupport::TestCase
     silver = add("silver", purpose: "saving", metal_grams: 600, metal_purity: "0.999", metal_price_per_gram: "0.6", metal_price_on: AS_OF)
     evaluation = evaluate(@report)
 
-    assert_in_delta 599.4 * 0.6, line_for(evaluation, silver).contribution_jod.to_f, 0.0001
+    assert_in_delta 599.4 * 0.6, line_for(evaluation, silver).converted_contribution.to_f, 0.0001
     assert_operator evaluation.result.cash_total, :<, evaluation.result.nisab_amount # the gold-based comparison alone says Below Nisab
     assert_equal :review_needed, evaluation.result.verdict
     assert_equal [ [ :silver_own_nisab, "silver asset" ] ], asset_reviews(evaluation)
@@ -89,7 +89,7 @@ class ZakatAssessment::AssetsTest < ActiveSupport::TestCase
     assert line_for(evaluation, grazing).needs_review?
     assert_equal [ [ :livestock_needs_review, "sheep_goats asset" ] ], asset_reviews(evaluation)
     assert_equal :review_needed, evaluation.result.verdict
-    assert_equal BigDecimal("6000"), line_for(evaluation, for_sale).contribution_jod
+    assert_equal BigDecimal("6000"), line_for(evaluation, for_sale).converted_contribution
     assert_equal BigDecimal("15000"), evaluation.result.cash_total
   end
 
@@ -98,25 +98,25 @@ class ZakatAssessment::AssetsTest < ActiveSupport::TestCase
     gold = add("gold", purpose: "saving", valued_on: held_from, metal_grams: 100, metal_purity: "1", metal_price_per_gram: "90", metal_price_on: AS_OF)
     silver = add("silver", purpose: "saving", valued_on: held_from, metal_grams: 100, metal_purity: "0.999", metal_price_per_gram: "0.6", metal_price_on: AS_OF)
     evaluation = evaluate(@report)
-    assert_equal BigDecimal("9000"), line_for(evaluation, gold).contribution_jod # 100 g at the 90 JOD entered for the report date
+    assert_equal BigDecimal("9000"), line_for(evaluation, gold).converted_contribution # 100 g at the 90 JOD entered for the report date
 
     # Ten days earlier the entered price (dated later) is not used: gold takes
     # that day's published price, silver has none and needs a price.
     seed_gold_for_nisab(7_000, on: AS_OF - 10, series: false)
     @report.update!(as_of_date: AS_OF - 10)
     earlier = evaluate(@report)
-    assert_in_delta (100 * GOLD_PER_GRAM).to_f, line_for(earlier, gold).contribution_jod.to_f, 0.001
+    assert_in_delta (100 * GOLD_PER_GRAM).to_f, line_for(earlier, gold).converted_contribution.to_f, 0.001
     assert_equal :metal_price_after_date, line_for(earlier, silver).reason
     assert_includes earlier.reasons.map { |reason| [ reason.key, reason.subject ] }, [ :metal_price_after_date, silver ]
     # The chart's series values it the same way on that day, and not before it was held.
-    gold_only = ZakatAssessment::Evaluation.instance_method(:metal_value_on).bind(earlier)
-    gold_prices = earlier.send(:rates).daily_quotes(ZakatAssessment::Rates::GOLD, from: held_from - 1, to: AS_OF - 10)
-    assert_in_delta (100 * GOLD_PER_GRAM).to_f, gold_only.call(@report.choice_for(gold), AS_OF - 10, gold_prices).to_f, 0.001
+    @report.account_choices.find_by!(account: silver).update!(purpose: "jewelry")
+    point = evaluate(@report).hawl_series.find { |each| each.date == AS_OF - 10 }
+    assert_in_delta (9_000 + 100 * GOLD_PER_GRAM).to_f, point.wealth.to_f, 0.001
 
     @report.update!(as_of_date: held_from - 1)
     seed_gold_for_nisab(7_000, on: held_from - 1, series: false)
     before = evaluate(@report)
-    assert_equal [ false, BigDecimal("0") ], [ line_for(before, gold).held, line_for(before, gold).contribution_jod ]
+    assert_equal [ false, BigDecimal("0") ], [ line_for(before, gold).held, line_for(before, gold).converted_contribution ]
     refute_includes before.reasons.map(&:key), :metal_price_after_date
   end
 
@@ -126,8 +126,8 @@ class ZakatAssessment::AssetsTest < ActiveSupport::TestCase
     evaluation = evaluate(@report)
 
     assert line_for(evaluation, shop).excluded?
-    assert_equal BigDecimal("0"), line_for(evaluation, shop).contribution_jod
-    assert_equal BigDecimal("10000"), line_for(evaluation, plot).contribution_jod
+    assert_equal BigDecimal("0"), line_for(evaluation, shop).converted_contribution
+    assert_equal BigDecimal("10000"), line_for(evaluation, plot).converted_contribution
     assert_equal BigDecimal("19000"), evaluation.result.cash_total
   end
 

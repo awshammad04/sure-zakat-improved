@@ -1,10 +1,10 @@
 <%# A dated rate for one currency, entered with its source when no provider
-    quotes the pair for the date. Its direction is fixed: 1 unit = rate JOD. %>
+    quotes the pair for the date. %>
 <%= render DS::Dialog.new(variant: :drawer) do |dialog| %>
   <% dialog.with_header(title: t(".title", currency: @currency)) %>
   <% dialog.with_body do %>
     <%= tag.div(class: "space-y-4") do %>
-      <p class="text-sm text-secondary"><%= t(".intro", currency: @currency, date: zakat_date(@assessment.as_of_date)) %></p>
+      <p class="text-sm text-secondary"><%= t(".intro", currency: @currency, target: @assessment.calculation_currency, date: zakat_date(@assessment.as_of_date)) %></p>
 
       <% if @errors.present? %>
         <%= render DS::Alert.new(title: t(".errors_title"), variant: :error, live: :assertive) do %>
@@ -13,7 +13,7 @@
       <% end %>
 
       <%= styled_form_with scope: :rate, url: zakat_report_rate_path(@currency), method: :patch, class: "space-y-4" do |f| %>
-        <%= f.number_field :rate, class: "privacy-sensitive privacy-sensitive-interactive", label: t(".rate", currency: @currency), value: @override[:rate]&.to_s, min: 0, step: "any", inputmode: "decimal" %>
+        <%= f.number_field :rate, class: "privacy-sensitive privacy-sensitive-interactive", label: t(".rate", currency: @currency, target: @assessment.calculation_currency), value: @override[:rate]&.to_s, min: 0, step: "any", inputmode: "decimal" %>
         <%= render "zakat_reports/date_input", form: f, attribute: :on, value: @override[:on], label: t(".date") %>
         <%= f.text_field :source_title, label: t(".source_title"), value: @override[:source_title], maxlength: 255 %>
         <%= f.url_field :source_url, label: t(".source_url"), value: @override[:source_url], placeholder: "https://" %>

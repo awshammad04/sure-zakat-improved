@@ -1,17 +1,17 @@
 <%# locals: (chart:) %>
-<%# The user's wealth before debts, in JOD, against each day's Nisab,
+<%# The user's wealth before debts, against each day's Nisab,
     over the Hawl year the report date
     belongs to, drawn by zakat_hawl_chart_controller. The Hawl's start,
     the report date and its completion are marked, the shortfall on days
     below Nisab is shaded, and the Hijri months run under the Gregorian
     axis. The table
     under it carries the same figures without the chart. %>
-<% currency = ZakatAssessment::REPORT_CURRENCY %>
+<% currency = chart.data.fetch(:currency) %>
 <%= render DS::Card.new(class: "gap-4", id: "zakat-hawl-chart", data: { testid: "zakat-hawl-chart" }) do %>
   <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
     <div class="min-w-0 space-y-1">
       <h2 class="text-base font-medium text-primary"><%= t(".heading") %></h2>
-      <p class="text-xs text-secondary"><%= t(".subheading") %></p>
+      <p class="text-xs text-secondary"><%= t(".subheading", currency: currency) %></p>
     </div>
     <%= render "zakat_reports/past_years_link" %>
   </div>

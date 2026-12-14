@@ -5,6 +5,8 @@
 # figure for that year it stays open for review.
 class ZakatPastYear < ApplicationRecord
   belongs_to :zakat_assessment
+  attr_readonly :currency
+  before_validation(on: :create) { self.currency ||= zakat_assessment&.calculation_currency }
 
   validates :hawl_end_on, presence: true, uniqueness: { scope: :zakat_assessment_id }
   validates :wealth, numericality: { greater_than_or_equal_to: 0 }
@@ -12,6 +14,7 @@ class ZakatPastYear < ApplicationRecord
   validates :nisab, numericality: { greater_than: 0 }, allow_nil: true
   validates :basis, presence: true, length: { maximum: 500 }
   validate :hawl_end_on_in_range
+  validate :calculation_currency
 
   def base
     ZakatAssessment::Policy.base_for(wealth, debts)
@@ -29,10 +32,17 @@ class ZakatPastYear < ApplicationRecord
   def due
     return nil if nisab.nil?
 
-    base >= nisab ? ZakatAssessment::Policy.amount_for(base) : ZakatAssessment::Policy::ZERO
+    base >= nisab ? ZakatAssessment::Policy.amount_for(base, currency: currency) : ZakatAssessment::Policy::ZERO
   end
 
   private
+    def calculation_currency
+      errors.add(:currency, :invalid) if currency != zakat_assessment&.calculation_currency
+      %i[wealth debts nisab].each do |field|
+        errors.add(field, :invalid) unless ZakatAssessment.valid_amount_precision?(read_attribute_before_type_cast(field), currency)
+      end
+    end
+
     def hawl_end_on_in_range
       return if hawl_end_on.nil?
 

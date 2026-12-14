@@ -43,7 +43,7 @@
                   <span class="text-xs text-secondary privacy-sensitive"><%= zakat_amount(holding.native, holding.account.currency) %></span>
                 <% end %>
               </span>
-              <span class="privacy-sensitive"><%= zakat_amount(holding.jod, currency) %></span>
+              <span class="privacy-sensitive"><%= zakat_amount(holding.converted, currency) %></span>
             </li>
           <% end %>
         </ul>
@@ -60,7 +60,7 @@
                 <% if debt.line.due_on %><span class="text-xs text-secondary"><%= t("zakat_reports.past_years.year.due_on", date: zakat_gregorian(debt.line.due_on)) %></span><% end %>
                 <% if debt.line.currency != currency %><span class="text-xs text-secondary privacy-sensitive"><%= zakat_amount(debt.line.owed, debt.line.currency) %></span><% end %>
               </span>
-              <span class="privacy-sensitive"><%= zakat_amount(debt.owed_jod, currency, negative: true) %></span>
+              <span class="privacy-sensitive"><%= zakat_amount(debt.converted_owed, currency, negative: true) %></span>
             </li>
           <% end %>
         </ul>
@@ -91,7 +91,7 @@
         <ul class="space-y-1 text-xs text-secondary" data-testid="zakat-past-year-quotes">
           <% year.quotes.each do |quote| %>
             <li>
-              <%= quote.usable? ? zakat_rate_text(quote) : quote.base %> · <%= zakat_quote_provenance(quote) %>
+              <%= quote.usable? ? zakat_rate_text(quote) : t("zakat_reports.details.rate_pair", base: quote.base, target: quote.target) %> · <%= zakat_quote_provenance(quote) %>
             </li>
           <% end %>
         </ul>
@@ -109,5 +109,6 @@
     </div>
   <% end %>
 
+  <%= render "zakat_reports/preferred_amount", amount: due, quote: @evaluation.preferred_quote(year.end_on) %>
   <%= render "zakat_reports/past_years/payments", end_on: year.end_on, payments: payments, due: due, paid: paid, currency: currency %>
 <% end %>

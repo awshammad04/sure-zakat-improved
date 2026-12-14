@@ -1,7 +1,7 @@
 # Zakat on recorded cash (method `PS-CASH-V2`)
 
 A personal report in **Reports → Zakat** that works out Zakat on the cash a
-user records in Sure, in **JOD**, across currencies, with each account's
+user records in Sure, in a saved calculation currency, with each account's
 share, the debts due on the date, a dated Nisab and the Hijri Hawl. Every
 figure is explained, and the report recalculates after the ledger changes,
 including backdated edits and CSV imports.
@@ -33,10 +33,10 @@ research's rule and only widens what Sure reads or asks.
 
 | Research P0 (§) | V2 | Why it is still within the rule |
 |---|---|---|
-| One currency only; mixed currencies blocked (§7.1, §13) | Every account keeps its own currency; each eligible amount is converted to **JOD** at a dated quote, summed unrounded, then compared and rounded once | Conversion is a separate, dated, traceable step (§4 below); a missing, stale or later-dated rate never counts, and never becomes 1 |
+| One currency only; mixed currencies blocked (§7.1, §13) | Every account keeps its own currency; each eligible amount is converted to the assessment currency at a dated quote, summed unrounded, then compared and rounded once | Conversion is a separate, dated, traceable step (§4 below); a missing, stale or later-dated rate never counts, and never becomes 1 |
 | The user enters the Nisab (§5.2) | Official publication when its own context covers the date; otherwise **85 g × a dated 24k gold price in JOD** from the Palestine Monetary Authority. The user cannot set their own figure | R01/S05 define the Nisab by 85 g of gold. A gold-based figure is labelled an estimate and keeps the result an estimate (§5.2's "estimated Nisab" row) |
 | The user enters the Hawl start and the Gregorian date of the lunar anniversary (§6.2) | **Sure takes the Hawl from its dated records**: it starts the first day the user's recorded money (and anything held for sale) reached that day's Nisab, after the last day it was all gone, and completes one Hijri year later (§6). The user only corrects the local Hijri calendar | R02, R15: lunar year, the two ends count, total depletion restarts it. Sure's entries carry the date the money entered the account, so the records are the evidence |
-| Full ownership confirmed for the whole report (§7.1) | A dated share per account, typed as a percentage **or** as an amount in JOD (the other is worked out on the server) | §7.1 already points to a dated real share for partial ownership; sharing in Sure is never ownership |
+| Full ownership confirmed for the whole report (§7.1) | A dated share per account, typed as a percentage **or** as an amount in the assessment currency (the other is worked out on the server) | §7.1 already points to a dated real share for partial ownership; sharing in Sure is never ownership |
 | Restricted funds or mixed interest → review (§7.1) | Money that isn't the user's is excluded through their share; unseparated interest in their share is left out when they give the amount | S21 separates principal from explicit interest; §7.1 separates money held for others, which the share now carries |
 | Cash only; property and vehicles out of scope (§7.3) | **Properties** section: each property or vehicle is held for personal use, rented out, used for work, or held for sale; only stock held for sale counts, at the user's share of its dated valuation in Sure | R05, R06 (S07, S08): personal and rental assets and operating equipment are excluded; trade goods are valued at market |
 | One debt total typed by the user (§8.2) | Credit-card bills due and unpaid on the date are read from Sure; loans and other liabilities ask only for the installment that was due; the user can add other dated debts in any currency | R03/S04: only debt already due counts. Never a whole loan balance, a future payment or a paid bill (§7) |
@@ -84,7 +84,7 @@ Nisab for its own season (`Publication#role` `:nisab`); the 1447 entry is
 | From Sure (read, never asked) | From the user (asked once, where it matters) |
 |---|---|
 | Which accounts are eligible: the user's own manual cash accounts (any kind: cash, checking, savings, deposits, or no subtype), in any currency, included in reports. One added later is offered with Add / Leave out and counts from its own dated balances once added | Which eligible accounts are in the report (all are preselected on the first report; that is not a declaration) |
-| Each account's trusted balance on the date (§8), with the date it comes from | Their share of each account (a percentage or a JOD amount), and from when it applies |
+| Each account's trusted balance on the date (§8), with the date it comes from | Their share of each account (a percentage or an amount in the assessment currency), and from when it applies |
 | Dated exchange rates and gold prices (§4) | Whether unseparated bank interest is in their share: no, or yes with the amount |
 | Each property's and vehicle's latest valuation on or before the date | Why they hold it (personal, rented out, used for work, held for sale) and, if held for sale, their share |
 | Credit-card bills due and unpaid on the date (§7) | Whether a suggested debt is kept, left out or corrected; what was due on a loan; other debts due |
@@ -96,12 +96,20 @@ Nothing calculated is stored. There is no parallel ledger and no
 
 ---
 
-## 4. Currencies, quotes and the JOD conversion
+## 4. Currencies, quotes and valuation
 
-**Direction.** Every rate means **1 unit of the source currency = rate JOD**.
-JOD converts at exactly 1, without a quote. Amounts are converted after the
-user's share and adjustments are applied in the account's own currency,
-summed as `BigDecimal`, and rounded only for display.
+**Calculation currency.** New assessments use the family's primary currency
+when Sure recognizes it as a national currency with at most three decimal
+places. Otherwise the assessment starts in JOD. Existing assessments keep
+their saved currency. Where the supported family preference differs, the
+report and Past Years can show a secondary equivalent of the obligation
+using the report date or anniversary.
+
+**Direction.** Each quote gives the value of one unit of the source currency
+in its target currency. An identical pair uses 1. Sure applies the dated
+share and adjustments in the source currency, converts and sums with
+`BigDecimal`, then compares the unrounded totals before rounding the final
+obligation.
 
 **Sources** (`ZakatAssessment::RateSource`), in order:
 
@@ -120,7 +128,7 @@ that this setup does not have, so it is not used and not claimed.
 **Which quote is used** (`ZakatAssessment::Rates`):
 
 The selected date, Hawl timeline, and past-year anniversaries use the same
-resolver. It first uses an applicable manual currency rate, then a usable
+resolver. For recorded holdings and debts it first uses an applicable manual rate for that pair, then a usable
 provider answer requested for that date. If neither is available, it uses
 the most recent dated cache entry within the window. When published cache
 entries share a date, single-date entries take priority, followed by the
@@ -135,7 +143,7 @@ configured provider order.
 | A historical series entry within the window | yes | **estimate**, with its date and provider shown |
 | Older than 5 days | no | review: "rate too old" |
 | Dated after the report date, zero, negative, non-finite | no | never stored as usable |
-| No source quotes the pair | no | review, with **Enter a rate** next to it |
+| No source quotes the pair | no | review, with **Enter a rate** for an eligible holding or debt pair |
 | First fetch pending | no | **Getting rates** until the job has an answer |
 | Fetch failed and no usable quote remains | no | unavailable until a later check succeeds |
 
@@ -180,18 +188,13 @@ unsupported, 404, network error) is tested with a stubbed provider.
 `ZakatAssessment::Nisab` resolves the threshold for the report date:
 
 1. **Published.** An entry in `Nisab::PUBLICATIONS` whose own context covers
-   the date (today only the S03 entry, 23 Feb – 19 Mar 2026): its JOD amount,
-   authority and link. The result can be **Zakat due**.
+   the date: its original amount, currency, authority and link. If the denomination differs from the assessment currency, Sure uses a dated provider quote to convert it. The S03 announcement is a reference.
 2. **Estimated from gold.** `85 g × (PMA's XAU→JOD price ÷ 31.1034768 g per
    troy ounce)`, at the dated quote rules of §4. Shown as **Estimated from
    85 g of 24k gold**, with the quote date and publisher under Calculation
-   details. XAU is fine gold and is taken as 24-karat. The result stays
+   details. If the calculation currency differs from JOD, Sure uses a separate dated provider quote and shows its provenance alongside the gold quote. XAU is fine gold and is taken as 24-karat. The result stays
    **Estimated Zakat** even when everything else is confirmed.
-The user cannot set their own threshold or gold price, and gold is excluded
-from hand-entered rates, so the Nisab always comes from one of these two.
-If neither is usable the report says no dated gold price is available yet and
-shows no amount; the partial figures stay visible. A synthetic, stubbed or
-legacy figure is never shown as published.
+Both Nisab paths use provider evidence independently of manual rates or a user-entered metal holding price. When a required quote is missing, Nisab and the affected obligation remain unavailable while the report shows the verified partial figures.
 
 ---
 
@@ -229,7 +232,7 @@ deposit recorded today for 10 November is in the balances from 10 November
 recorded balance it held nothing.
 
 For every day from the first record (up to five years back) Sure works out
-the user's share of their cash and of anything held for sale, in JOD at that
+the user's share of their cash and of anything held for sale, in the assessment currency at that
 day's rate, and compares it with that day's Nisab (the published figure in its
 own season, else that day's gold price). The Hawl starts on the **first day it
 reached Nisab after the last day it was all gone**. If that is the first day
@@ -327,7 +330,7 @@ form shows only that kind's purposes, each with its ruling:
 | Personal use | home, land for one's own home, vehicle, other | No: "no Zakat in a home lived in, whatever its value" (Fatawa vol. 6, p. 66); house, furniture and vehicle are basic needs (p. 67) |
 | Rented out | home, land, vehicle | No: the asset itself is excluded; rent received is counted with the cash once it completes a Hawl (p. 67) |
 | Used for work | home or other building (a shop, office or workshop), land, vehicle, other, working animals | No: premises, production machines and equipment are not zakatable; the stock a business sells is (p. 67). Property held for resale still counts under *Held for sale* |
-| Held for sale / trade inventory | every kind | Yes: the user's share of its **latest valuation in Sure on or before the report date**, in JOD at that date's rate (pp. 66–67, S08) |
+| Held for sale / trade inventory | every kind | Yes: the user's share of its **latest valuation in Sure on or before the report date**, in the assessment currency at that date's rate (pp. 66–67, S08) |
 | Kept as savings | land, gold, silver, other | Yes, like goods for sale: land kept to save or invest (p. 66); gold saved for later or for a child joins the rest of one's money (p. 65) |
 | Jewelry worn | gold, silver | No: customary jewelry, including mahr and wedding gifts, is not zakatable, the majority view Dar al-Ifta prefers (p. 65). Jewelry marked as beyond custom shows **Needs review** |
 | Grazing herd | sheep or goats, cattle, camels | **Needs review**, no amount (see §6b) |
@@ -362,8 +365,7 @@ karat: 24, 22, 21, 18, 14, 12 or 9; silver by fineness: 999 to 800), the
 purpose, the owner's share and a dated price per gram:
 
 - Pure grams = weight × purity (21k = 0.875; 120 g of 21k is 105 g pure).
-- Saved or traded metal counts at **pure grams × share × price per gram in
-  JOD** and joins the money compared with the **gold-based cash Nisab**
+- Saved or traded metal counts at **pure grams × share × price per gram**, converted to the assessment currency and joins the money compared with the **gold-based cash Nisab**
   (Fatawa vol. 6, p. 65: saved gold "is added to the rest of your money").
   Gold uses the day's published gold price (PMA via Frankfurter, as for the
   Nisab) unless the user gives a dated price; silver always needs one, as no
@@ -431,7 +433,7 @@ view. Each shows:
 
 - its start and end in both calendars;
 - what was held at its end (each account and counted asset, in its own
-  currency and in JOD at that day's rate; gold and silver by pure grams at
+  currency and in the assessment currency at that day's rate; gold and silver by pure grams at
   that day's price, as in the report and the chart);
 - the debts as Sure reads them on the anniversary itself, converted at that
   day's rate, so a bill due and unpaid then stays in that year after it is
@@ -459,7 +461,7 @@ Nisab, Sure uses it in the year list, calculation detail, and payment balance.
 The saved estimate and its basis remain visible for reference.
 
 **Payments** the user confirms are recorded per year (`ZakatPayment`: amount
-in JOD, date, note) and kept apart from the calculation: Paid, Partly paid
+in the assessment currency, date, note) and kept apart from the calculation: Paid, Partly paid
 (with what remains) or Unpaid, shown only when an amount is known to be due.
 The page states its inclusive payment cutoff: **today**, independently of the
 saved report date and the selected anniversary. Payments after those dates
@@ -514,7 +516,7 @@ debts (cash, gold and silver, assets held for sale; a category with nothing
 in it is left out), and its centre gives eligible wealth after debts as a
 share of the Nisab, cut to a whole percent (*201% of Nisab* in the demo).
 Beside the ring on a wide card, above it on a phone, each category with its
-colour and JOD amount, then **Debts deducted**, **Eligible wealth**,
+colour and amount in the assessment currency, then **Debts deducted**, **Eligible wealth**,
 **Nisab threshold** and **Above (or Short of) Nisab by**. One line gives
 the threshold's source and date (*Gold-based estimate · 29 Nov 2026 · 85 g
 × 83.282 JOD per gram*, or the published figure). When the comparison isn't
@@ -532,9 +534,9 @@ where each came from.
 
 **Your wealth against Nisab, day by day.** A line chart drawn from the same
 day-by-day series the Hawl is read from (`Evaluation#hawl_series`): the
-user's share of cash and goods for sale in JOD at each day's rates (blue)
+user's share of cash and goods for sale in the assessment currency at each day's rates (blue)
 against that day's Nisab, drawn as a smooth line (each day's 7-day average;
-the readout and table keep the exact figure), on one JOD axis.
+the readout and table keep the exact figure), on one axis in the assessment currency.
 
 - On days with money below Nisab the shortfall between the two lines is
   shaded; a note says that a dip does not restart the Hawl, only reaching
@@ -654,11 +656,11 @@ is coming. Multi-currency conversion never makes a stale balance look ready.
 ## 9. The calculation and result states (§11–§12)
 
 ```
-cash  = Σ over included accounts: (balance × share − unseparated interest) × rate to JOD
-trade = Σ over assets held for sale: dated valuation × share × rate to JOD
-debt  = Σ over debts that count: amount × share × rate to JOD
+cash  = Σ over included accounts: (balance × share − unseparated interest) × rate to the assessment currency
+trade = Σ over assets held for sale: dated valuation × share × rate to the assessment currency
+debt  = Σ over debts that count: amount × share × rate to the assessment currency
 base  = max(cash + trade − debt, 0)
-Zakat = 2.5% × base, rounded once, half up, to 3 decimals (JOD)
+Zakat = 2.5% × base, rounded once, half up, to the calculation currency's precision
 ```
 
 The comparison with Nisab uses the unrounded base: **Above Nisab** when
@@ -687,7 +689,7 @@ inputs and sources**. Every cash account, asset and debt is explained there in
 plain sentences: "You own 40% of this.", "Included because you hold it for
 resale.", "Excluded because you use it personally.", the balance or
 valuation and its date in the item's own currency, the rate with its source
-and date, and the JOD contribution. An item with something missing says
+and date, and the contribution in the assessment currency. An item with something missing says
 **Not known yet** next to its fix (Set share, Add a valuation, Review
 debt…), never zero.
 

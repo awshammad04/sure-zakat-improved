@@ -1,0 +1,13 @@
+<%# locals: (amount:, quote:) %>
+<% if amount && quote %>
+  <p class="text-xs text-secondary" data-testid="zakat-preferred-amount">
+    <% if quote.usable? %>
+      <%= t("zakat_reports.preferred_amount.converted_html",
+            amount: zakat_amount(quote.convert(amount), quote.target, css: "privacy-sensitive"),
+            date: zakat_gregorian(quote.requested_on)) %>
+    <% else %>
+      <%= t("zakat_reports.preferred_amount.unavailable", currency: quote.target, date: zakat_gregorian(quote.requested_on)) %>
+    <% end %>
+    · <%= zakat_quote_provenance(quote) %>
+  </p>
+<% end %>

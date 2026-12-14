@@ -3,12 +3,12 @@
     debts by category (cash, gold and silver, assets held for sale) as a
     segmented ring labelled "Wealth breakdown", with eligible wealth after
     debts as a percentage of the Nisab in its centre. Beside it (stacked on a
-    phone) each category with its colour and JOD amount, then debts
+    phone) each category with its colour and amount, then debts
     deducted, eligible wealth, the Nisab threshold and how far above or
     below it, and one line for the threshold's source and date. Every value
     in the ring is also written out; nothing is read from colour alone. %>
 <% nisab = evaluation.nisab %>
-<% currency = ZakatAssessment::REPORT_CURRENCY %>
+<% currency = evaluation.currency %>
 <% base = result.base %>
 <% threshold = nisab.amount %>
 <% comparison = result.comparison %>

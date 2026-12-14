@@ -7,7 +7,7 @@ class ZakatReports::DebtsController < ApplicationController
   before_action :set_debt, only: %i[edit update destroy]
 
   def new
-    @debt = ZakatDebtItem.new(zakat_assessment_id: @assessment.id, kind: "manual", currency: ZakatAssessment::REPORT_CURRENCY,
+    @debt = ZakatDebtItem.new(zakat_assessment_id: @assessment.id, kind: "manual", currency: @assessment.calculation_currency,
                               due_on: @assessment.as_of_date, share_percent: 100)
   end
 

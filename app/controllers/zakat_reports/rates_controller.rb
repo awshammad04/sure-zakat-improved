@@ -40,7 +40,7 @@ class ZakatReports::RatesController < ApplicationController
   private
     def set_currency
       @currency = params[:currency].to_s.upcase
-      used = zakat_evaluation.quotes_used.map(&:base) + @assessment.rate_overrides.to_h.keys
+      used = zakat_evaluation.manual_rate_quotes.map(&:base) + @assessment.rate_overrides.to_h.keys
       raise ActiveRecord::RecordNotFound unless used.include?(@currency) && @currency != ZakatAssessment::Rates::GOLD
     end
 end

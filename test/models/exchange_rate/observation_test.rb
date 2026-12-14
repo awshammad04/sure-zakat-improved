@@ -48,7 +48,7 @@ class ExchangeRate::ObservationTest < ActiveSupport::TestCase
 
     assert_equal TODAY - 2, ExchangeRate.find_or_fetch_rate(from: "CHF", to: "JOD", date: TODAY).date
     assert_equal [ TODAY - 1, retrieved_at ], original.reload.attributes.values_at("quoted_on", "retrieved_at")
-    assert_equal [ [ "CHF", TODAY ] ], rates.tap { |book| book.quote("CHF", on: TODAY) }.missing
+    assert_equal [ [ "CHF", TODAY, "JOD" ] ], rates.tap { |book| book.quote("CHF", on: TODAY) }.missing
   end
 
   test "native importer and Zakat share a series response without promoting filled or inverse rows" do

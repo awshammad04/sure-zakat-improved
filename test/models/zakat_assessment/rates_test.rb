@@ -63,7 +63,7 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
 
     assert_equal :pending, quote.status
     assert_nil quote.rate
-    assert_equal [ [ "EUR", AS_OF ] ], rates.tap { |book| book.quote("EUR", on: AS_OF) }.missing
+    assert_equal [ [ "EUR", AS_OF, "JOD" ] ], rates.tap { |book| book.quote("EUR", on: AS_OF) }.missing
   end
 
   test "a pair no provider quotes is unsupported" do
@@ -128,7 +128,7 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
     end
     assert_no_queries_match(/FROM "zakat_rate_quotes"/) do
       book.quote("USD", on: entered_on + 6)
-      assert_equal [ [ "USD", entered_on + 6 ] ], book.missing
+      assert_equal [ [ "USD", entered_on + 6, "JOD" ] ], book.missing
     end
   end
 
@@ -205,7 +205,7 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
     provider = FakeProvider.new(single: ->(from, to, date) { ok(provider_rate(date: date - 1, from: from, to: to, rate: 0.82)) })
 
     assert rates.quote("CHF", on: AS_OF).pending?
-    assert_equal [ [ "CHF", AS_OF ] ], rates.tap { |book| book.quote("CHF", on: AS_OF) }.missing
+    assert_equal [ [ "CHF", AS_OF, "JOD" ] ], rates.tap { |book| book.quote("CHF", on: AS_OF) }.missing
     source_with(provider).fetch(base: "CHF", quote: "JOD", on: AS_OF)
     assert legacy.reload.observed?
     assert_equal :prior, rates.quote("CHF", on: AS_OF).status
@@ -247,7 +247,7 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
     provider = FakeProvider.new(single: ->(*) { replies.shift })
     source = source_with(provider)
 
-    assert_equal [ [ "USD", TODAY ] ], rates.tap { |book| book.quote("USD", on: TODAY) }.missing
+    assert_equal [ [ "USD", TODAY, "JOD" ] ], rates.tap { |book| book.quote("USD", on: TODAY) }.missing
     source.fetch(base: "USD", quote: "JOD", on: TODAY)
     assert_equal [ BigDecimal("0.709"), TODAY - 1, retrieved_at ], quote.reload.attributes.values_at("rate", "quoted_on", "retrieved_at")
     assert quote.refresh_due?
@@ -256,7 +256,7 @@ class ZakatAssessment::RatesTest < ActiveSupport::TestCase
     assert_equal 1, provider.calls.size
 
     travel 6.minutes
-    assert_equal [ [ "USD", TODAY ] ], rates.tap { |book| book.quote("USD", on: TODAY) }.missing
+    assert_equal [ [ "USD", TODAY, "JOD" ] ], rates.tap { |book| book.quote("USD", on: TODAY) }.missing
     source.fetch(base: "USD", quote: "JOD", on: TODAY)
     assert_equal [ BigDecimal("0.71"), TODAY, Time.current ], quote.reload.attributes.values_at("rate", "quoted_on", "retrieved_at")
     assert_empty rates.tap { |book| book.quote("USD", on: TODAY) }.missing

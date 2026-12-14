@@ -16,6 +16,7 @@
       <p class="text-3xl lg:text-4xl font-medium text-primary privacy-sensitive" data-testid="zakat-amount">
         <%= zakat_amount(result.amount, result.currency) %>
       </p>
+      <%= render "zakat_reports/preferred_amount", amount: result.amount, quote: evaluation.preferred_quote(result.as_of) %>
     <% end %>
 
     <p class="text-sm text-secondary">
@@ -73,7 +74,7 @@
     <% if known_lines.any? %>
       <p class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-subdued pt-3 text-xs text-secondary" data-testid="zakat-partial">
         <span><%= t(".known_so_far") %></span>
-        <span class="text-sm font-medium text-primary privacy-sensitive"><%= zakat_amount(evaluation.known_cash_total + evaluation.known_trade_total, ZakatAssessment::REPORT_CURRENCY) %></span>
+        <span class="text-sm font-medium text-primary privacy-sensitive"><%= zakat_amount(evaluation.known_cash_total + evaluation.known_trade_total, result.currency) %></span>
       </p>
     <% end %>
   <% end %>

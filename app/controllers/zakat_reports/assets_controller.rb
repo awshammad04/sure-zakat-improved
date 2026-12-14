@@ -10,7 +10,8 @@ class ZakatReports::AssetsController < ApplicationController
 
   def new
     @asset = ZakatAssessment::NewAsset.new(kind: params[:kind].presence_in(ZakatAccountChoice::ASSET_KINDS),
-                                            valued_on: @assessment.as_of_date)
+                                            valued_on: @assessment.as_of_date, currency: @assessment.calculation_currency)
+    @asset.assessment = @assessment
   end
 
   def create
@@ -28,7 +29,7 @@ class ZakatReports::AssetsController < ApplicationController
   end
 
   def preview
-    share = zakat_share_from_params(params, @base_jod)
+    share = zakat_share_from_params(params, @converted_value)
     render partial: "zakat_reports/shares/preview", locals: { share: share, account: @account, balance: @balance, quote: @quote }
   end
 
@@ -38,7 +39,7 @@ class ZakatReports::AssetsController < ApplicationController
                                             :metal_price_per_gram, :metal_price_on, :head_count))
     @choice.asset_kind ||= ZakatAccountChoice.kind_for(@account)
 
-    share_read = !@choice.counted_purpose? || apply_zakat_share(@choice, values, @base_jod)
+    share_read = !@choice.counted_purpose? || apply_zakat_share(@choice, values, @converted_value)
     if share_read && @choice.save(context: :asset_details)
       back_to_report(anchor: "zakat-assets", notice: t(".saved", name: @account.name))
     else

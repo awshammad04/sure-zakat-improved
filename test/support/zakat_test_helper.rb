@@ -20,6 +20,7 @@ module ZakatTestHelper
 
   def setup_zakat_clock
     travel_to Time.zone.local(TODAY.year, TODAY.month, TODAY.day, 12)
+    zakat_user.family.update!(currency: "JOD")
     # Keep native account sync from populating the test's provider fixtures.
     Account::MarketDataImporter.any_instance.stubs(:import_all)
     # Day-by-day prices count as fetched; tests about fetching unstub this.
@@ -98,15 +99,15 @@ module ZakatTestHelper
 
   # A provider's answer for `base` → JOD as the job would store it: "1 base =
   # rate JOD", published on `quoted_on`, asked for `on`.
-  def seed_quote(base, on:, rate:, quoted_on: on, provider: PMA)
-    ZakatRateQuote.create!(provider: provider, base: base, quote: "JOD", requested_on: on, quoted_on: quoted_on,
+  def seed_quote(base, on:, rate:, quoted_on: on, provider: PMA, target: "JOD")
+    ZakatRateQuote.create!(provider: provider, base: base, quote: target, requested_on: on, quoted_on: quoted_on,
                            rate: BigDecimal(rate.to_s), status: "ok", observed: true, retrieved_at: Time.current)
   end
 
   # A day-by-day series (every other day) as the job's series fetch stores it.
-  def seed_series(base, rate:, from: HAWL_START - 60, to: TODAY)
+  def seed_series(base, rate:, from: HAWL_START - 60, to: TODAY, target: "JOD")
     rows = (from..to).step(2).map do |day|
-      { provider: "#{PMA}:series", base: base, quote: "JOD", requested_on: day, quoted_on: day,
+      { provider: "#{PMA}:series", base: base, quote: target, requested_on: day, quoted_on: day,
         rate: BigDecimal(rate.to_s), status: "ok", retrieved_at: Time.current, created_at: Time.current, updated_at: Time.current }
     end
     ZakatRateQuote.insert_all(rows)

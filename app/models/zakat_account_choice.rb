@@ -40,6 +40,7 @@ class ZakatAccountChoice < ApplicationRecord
 
   before_validation :derive_ownership_from_share
   before_validation :clear_inapplicable_values
+  before_validation :set_metal_price_currency
 
   validates :account_id, uniqueness: { scope: :zakat_assessment_id }
   validates :share_percent, numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 100 }, allow_nil: true
@@ -101,6 +102,14 @@ class ZakatAccountChoice < ApplicationRecord
   end
 
   private
+    def set_metal_price_currency
+      if metal_price_per_gram
+        self.metal_price_currency ||= zakat_assessment&.calculation_currency
+      else
+        self.metal_price_currency = nil
+      end
+    end
+
     def derive_ownership_from_share
       return if share_percent.blank?
 

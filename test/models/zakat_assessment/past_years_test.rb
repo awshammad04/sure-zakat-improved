@@ -47,7 +47,7 @@ class ZakatAssessment::PastYearsTest < ActiveSupport::TestCase
     assert_includes year.reasons, :rate_missing
     assert_equal BigDecimal("9000"), year.wealth
     assert_equal debt.id, year.debts.sole.item.id
-    assert_nil year.debts.sole.owed_jod
+    assert_nil year.debts.sole.converted_owed
   end
 
   test "every completed year is read from the records, newest first, each with its own status" do
@@ -126,8 +126,8 @@ class ZakatAssessment::PastYearsTest < ActiveSupport::TestCase
     report.debt_items.create!(kind: "manual", name: "Loan from a friend", amount: 100, currency: "USD", due_on: START + 100, share_percent: 100)
     years = evaluate(report).past_years
 
-    assert_equal BigDecimal("70"), years.last.debts.sole.owed_jod
-    assert_equal BigDecimal("72"), years.first.debts.sole.owed_jod
+    assert_equal BigDecimal("70"), years.last.debts.sole.converted_owed
+    assert_equal BigDecimal("72"), years.first.debts.sole.converted_owed
   end
 
   test "the report and a completed year use the same manual quote for holdings and debt" do
@@ -146,8 +146,8 @@ class ZakatAssessment::PastYearsTest < ActiveSupport::TestCase
     year = evaluation.past_years.sole
     assert_equal BigDecimal("198"), evaluation.result.amount
     assert_equal evaluation.result.amount, year.due
-    assert_equal BigDecimal("8000"), year.holdings.sole.jod
-    assert_equal BigDecimal("80"), year.debts.sole.owed_jod
+    assert_equal BigDecimal("8000"), year.holdings.sole.converted
+    assert_equal BigDecimal("80"), year.debts.sole.converted_owed
     assert_equal :estimated, year.status
     refute_predicate evaluation, :hawl_uses_manual_fx?
     refute_includes year.reasons, :hawl_manual_fx
