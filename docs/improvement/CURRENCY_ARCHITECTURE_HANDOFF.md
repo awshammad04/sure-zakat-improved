@@ -2,6 +2,11 @@
 
 Prepared on 14 December 2026 after closing Tasks 01–11 and the Product and UX stage. The verified implementation is `b5cd6b078e682f2fe259ab0a9323bd1eb7be118e`; [PROGRESS.md](PROGRESS.md#product-and-ux-stage) records the decisions, evidence and remaining concerns.
 
+This document records the pre-currency-stage design. The implemented behavior
+is recorded under [J01](PROGRESS.md#j01--share-dated-fx-observations-with-sure)
+and [J02](PROGRESS.md#j02--persist-the-assessment-currency), with the cumulative
+results under [Task 12](PROGRESS.md#task-12--final-submission-validation).
+
 This is preparation for the judges' currency architecture feedback. Their specific comments have not been supplied here. Capture those comments and agree the intended behavior before choosing a design. No currency changes, new currency preference, migration or provider changes are included in this handoff.
 
 ## Current contract

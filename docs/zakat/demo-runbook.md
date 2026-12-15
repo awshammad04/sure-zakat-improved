@@ -29,6 +29,10 @@ since seeding (any other manual cash account or asset) are part of the
 report too and will show as review rows: delete them, or leave them out on
 the report, before presenting.
 
+The seeded report calculates in JOD. The demo family's primary currency is
+USD, so the report and selected year can also show a dated USD equivalent
+when that rate is available. Recorded payments and estimates use JOD.
+
 `demo_data:zakat_history` (idempotent, about 3,000 synthetic entries) adds
 the partner's **Household checking**, **Household savings**, **Household
 Mastercard**, **Investment portfolio** and a **Car loan** (2022 to 2026), in
@@ -75,8 +79,8 @@ What the generator creates (family "Zakat demo family", timezone Asia/Hebron):
 | 1:20 | **The backdated change** (second tab) | Current account → new transaction: expense **2,000 JOD**, "Rent (backdated)", dated **15 October 2026** (or import the CSV). Say: this happened six weeks ago and was only recorded today. |
 | 1:50 | Back on the report | **Updating balances** while Sure rebuilds the account's history; the page updates by itself. Then **Estimated Zakat 306.194 JOD**; **How this was calculated** now reads Cash 5,347.750, eligible wealth 12,247.750 JOD. Nothing has to be answered again. |
 | 2:30 | Hawl card and **Your wealth against Nisab, day by day** | Hawl **started 20 November 2025** (*Reached Nisab*: the Old savings account was emptied on 1 September, so a new Hawl began) and **completed 10 November 2026**, one Hijri year later. The chart now steps down on 15 October and stays above Nisab, so the Hawl is not broken. Above it, *Hawl completes · 10 Nov 2026* (dashed) and *Report date · 29 Nov 2026* (solid) are told apart, their labels in a small key because the dates are close. Hover or use the arrow keys for any day's figures in both calendars. |
-| 3:10 | **How this was calculated** | The arithmetic first: Cash 7,347.750, +7,000.000 held for sale, −100.000 debts, eligible wealth 14,247.750, Estimated Zakat at 2.5% 356.194, beside the report date and the Hawl's completion (10 Nov) with why they can differ. Open **See inputs and sources** for each account, the dated rates, the gold formula, the Hijri convention and rules R01–R16 with sources (livestock cites Decision 193/1 and Fatwa 803, S24/S25). |
-| 3:40 | **Review past years** (beside the day-by-day chart) | One card: the list of five years on the left (on a phone, a row to swipe) and the newest year beside it. The year **20 November 2025 → 10 November 2026** has its own wealth-against-Nisab chart (*Hawl began* to *Year completed*, the 15 October step visible): calculation **Estimated** (the Nisab is gold-based) and, separately, payment **Unpaid**. Holdings and debts are as of 10 November: the card bill wasn't due until 25 November, so no debt. Nisab that day **7,994.572 JOD**; Zakat **308.989 JOD**, already 50 JOD lower because of the backdated withdrawal (it was 358.989). |
+| 3:10 | The calculation in the result card | After the withdrawal, cash 5,347.750 plus 7,000.000 held for sale less 100.000 in debts gives eligible wealth of 12,247.750 JOD and estimated Zakat of 306.194 JOD. The report date and Hawl completion are both shown. Open **See inputs and sources** for the dated evidence and methodology. |
+| 3:40 | **View that date** in the result | Past Years opens directly to **20 November 2025 → 10 November 2026**. Its pre-debt wealth chart shows the 15 October step. The card bill was due 25 November, so that anniversary has no debt deduction. The historical dry run gives Nisab of **7,994.572 JOD** and estimated Zakat of **308.989 JOD**. **Back to Zakat** keeps the saved 29 November report and its confirmations. |
 | 4:10 | Choose the older years in the list | Each click swaps the year in place. Kept although the money ran out in between: **4 January 2024** (records begin on its first day) Estimated, 190.000 JOD, **Paid**; **24 December 2024** Estimated, 220.000 JOD, **Partly paid**, 120.000 remaining. Each has its own chart; the Zakat paid in January 2024 shows as a small step down. Further down the list, the two estimates: **20 December 2022** **Below Nisab** (3,200 against 3,490, no Zakat due) and **30 December 2021** **Needs review** (no Nisab figure, so *Not worked out*). |
 | 4:30 | Record a payment | Green **Record payment**: 308.989 JOD, today → the payment status turns **Paid**, the paid bar fills to 100%, in the year and in its entry in the list. (100 JOD instead shows **Partly paid**, 32% paid, 208.989 remaining.) Close: a year missing a fact says **Needs review** and offers a documented estimate; it never says nothing is due. |
 
@@ -88,14 +92,15 @@ to return to the seeded figures.
 
 ## Values to expect
 
-From a dry run on the seeded data with the cached quotes (all in JOD):
+These figures come from the original dry run on seeded data with cached quotes.
+All amounts in the table are in JOD.
 
 | View | Cash | Trade | Debt due | Base | Nisab (gold) | Result |
 |---|---|---|---|---|---|---|
 | Report, 29 Nov 2026, seeded | 7,347.750 | 7,000.000 | 100.000 | 14,247.750 | 7,078.943 | Estimated Zakat 356.194 |
 | Report, 29 Nov 2026, after the 15 Oct withdrawal | 5,347.750 | 7,000.000 | 100.000 | 12,247.750 | 7,078.943 | Estimated Zakat 306.194 |
 | Past year to 10 Nov 2026, seeded | 7,359.540 | 7,000.000 | 0.000 | 14,359.540 | 7,994.572 | Estimated, 358.989 |
-| Past year to 10 Nov 2026, after the withdrawal | 5,359.540 | 7,000.000 | 0.000 | 12,359.540 | 7,994.572 | Estimated, 308.989 (the same as the report moved to 10 Nov with **View that date**) |
+| Past year to 10 Nov 2026, after the withdrawal | 5,359.540 | 7,000.000 | 0.000 | 12,359.540 | 7,994.572 | Estimated, 308.989. **View that date** opens this year in Past Years. |
 | Past year to 24 Dec 2024 | 8,800.000 | 0.000 | 0.000 | 8,800.000 | 5,072.484 | Estimated, 220.000; 100.000 paid → Partly paid |
 | Past year to 4 Jan 2024 | 7,600.000 | 0.000 | 0.000 | 7,600.000 | 3,964.137 | Estimated, 190.000; 190.000 paid → Paid |
 | Estimate to 20 Dec 2022 | 3,200.000 | | 0.000 | 3,200.000 | 3,490.000 (given) | Below Nisab, no Zakat due |
@@ -119,6 +124,10 @@ uses later quotes.
 - **Wrong family**: sign out and sign in as `zakat@example.com`.
 
 ## Checks run on this branch
+
+The following checks were recorded during the team walkthrough. See
+[Task 12](../improvement/PROGRESS.md#task-12--final-submission-validation)
+for the individual submission's checks on the final implementation.
 
 | Check | Result |
 |---|---|

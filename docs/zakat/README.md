@@ -775,7 +775,9 @@ existing reports `inputs_version = 1`. On their next read,
 | Report, choices, debts, quotes | `app/models/zakat_assessment.rb`, `zakat_account_choice.rb`, `zakat_debt_item.rb`, `zakat_rate_quote.rb`; migrations `20261204120000`, `20261205090000`, `20261205140000` (purpose), `20261205160000` (drops the user's own Nisab threshold), `20261205170000` (asset kinds, metals, herds), `20261205180000` (past-year payments and estimates); `zakat_payment.rb`, `zakat_past_year.rb`, `zakat_assessment/new_asset.rb` |
 | Calculation | `app/models/zakat_assessment/policy.rb` (pure), `evaluation.rb` (one snapshot, one path) |
 | Readers | `cash_reader.rb`, `debt_reader.rb`, `rates.rb`, `rate_source.rb`, `nisab.rb`, `hijri.rb`, `date_input.rb`, `legacy_upgrade.rb` |
+| Hawl and saved history | `hawl_cycle.rb`, `past_year_review.rb`; migrations `20261212120000` (remembered year boundaries), `20261212130000` (cycle corrections) |
 | Rates job | `app/jobs/zakat_rates_job.rb`; `app/models/provider/frankfurter.rb` (`dataset:`) |
+| Shared FX evidence and denominations | `app/models/exchange_rate/observation.rb`; migrations `20261214170000` (verified observation flag), `20261214190000` (saved denominations and legacy FX override targets) |
 | Freshness | `app/models/account/balance_revisions.rb`, `entry.rb`, `balance/materializer.rb`, `account/syncer.rb`, `transaction_import.rb` |
 | UI | `app/controllers/zakat_reports_controller.rb`, `app/controllers/zakat_reports/*` (accounts, assets, debts, debt decisions, rates, Hawl, date, date preview, past years, payments, past-year estimates), `app/controllers/concerns/zakat_share_input.rb`, `app/views/zakat_reports/**`, `app/helpers/zakat_reports_helper.rb`, `app/javascript/controllers/zakat_{form,date,preview,share,hawl_chart}_controller.js` |
 | Copy (English only) | `config/locales/views/zakat_reports/en.yml`, `config/locales/models/zakat_assessment/en.yml` |
@@ -793,6 +795,12 @@ Remembered Hawl dates are saved after the read with a conditional update. A
 concurrent correction or date reconciliation takes precedence over that write.
 The rate worker closes its first snapshot before asking providers and uses a
 new snapshot after the rate data is stored.
+
+Sure's standard reporting reads its existing FX projection. Zakat reads the
+shared provider observation before dates are filled or inverse rates are
+generated. Zakat keeps its own freshness, source and retry rules. The saved
+calculation currency controls Nisab, Hawl, obligations and settlement. A
+preferred-currency equivalent is a dated display conversion.
 
 The screens use Sure's Reports shell and design system (`DS::Card`,
 `DS::Dialog` drawers, `DS::Disclosure`, `DS::Link`, `DS::Button`,
@@ -845,5 +853,7 @@ always carry ISO codes with the currency's own decimals (`8,000.000 JOD`,
 
 ## 13. Tests and checks actually run
 
-See the table at the end of [`demo-runbook.md`](demo-runbook.md#checks-run-on-this-branch)
-for the exact results on this branch and the commands to rerun them.
+See the [Task 12 validation](../improvement/PROGRESS.md#task-12--final-submission-validation)
+for the final implementation's test results, populated upgrade and performance
+comparison with `hackathon-baseline`. The [demo runbook](demo-runbook.md)
+contains the original walkthrough and its verification.

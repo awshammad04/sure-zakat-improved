@@ -603,6 +603,10 @@ The closeout used focused currency tests and lint. Comprehensive regression vali
 
 ## Task 12 · Final submission validation
 
+**Status** — verified and closed on 15 December 2026. The security follow-up
+was verified and closed separately at `b9c6da6f2`, with results recorded in
+`a1be293b4`.
+
 The 15 December 2026 validation pins the application to
 `d134ed37dc60d62787e2de1bcba5089e3aa12e34` and the comparison to
 `hackathon-baseline` (`b7c51fd7dd6c22d14e23396255c4c797e0a4eddc`).
@@ -682,7 +686,7 @@ audit reported zero vulnerable packages.
 The refreshed Ruby dependency audit exited 1. It found two high-severity
 memory-exhaustion advisories in `websocket-driver` **0.9.1**, using
 Ruby Advisory DB revision `d11a2222ee4190dd621fae93ebf79dbf1cacd049`.
-The lockfile is byte-identical to the baseline. The installed Action Cable
+At that revision, the lockfile was byte-identical to the baseline. The installed Action Cable
 adapter leaves the legacy drafts option disabled, which is a precondition
 for CVE-2026-144293. CVE-2026-144294 concerns handling after a server starts
 closing a connection. Both advisories list **0.9.2** as the patched version.
@@ -743,6 +747,8 @@ required currency fields. After a non-JOD amount is recorded, the legacy
 schema cannot safely represent its unit.
 
 ### WebSocket dependency security follow-up
+
+**Status** — verified and closed on 15 December 2026.
 
 Commit `b9c6da6f27d27d6e0f8b5d227c9d76552e341f24` on 15 December 2026
 updates `websocket-driver` from 0.9.1 to **0.9.2**. Bundler's conservative
