@@ -29,6 +29,18 @@ involved: [Discord](https://discord.gg/36ZGBsxYEK) • [Website](https://sure.am
 > This repository is a community fork of the now-abandoned Maybe Finance project. <br />
 > Learn more in their [final release](https://github.com/maybe-finance/maybe/releases/tag/v0.6.0) doc.
 
+## Foothill individual improvements
+
+This submission builds on the team’s `hackathon-baseline` Zakat report. It makes completed Hawl years reliable when balance history or exchange rates are incomplete. Unverified intervals appear as gaps, and a completed year keeps its payment history and saved estimate while its amount is reviewed. A verified calculation, including zero below Nisab, takes precedence when the records recover.
+
+- The report and Past Years share batched balance proofs, a dated FX resolver, and one Hijri cycle sequence. PostgreSQL Repeatable Read keeps each calculation coherent. A corrected anniversary moves its saved payments, estimate, and year boundaries in one transaction.
+- Sure and Zakat share verified provider observations. An assessment saves its calculation currency, preserves the denomination of payments and estimates, and rounds the obligation once to the currency’s precision. An optional equivalent reflects the family’s current preference.
+- The result shows the dated calculation and next action together. Past Years explains payment settlement and debt timing. Both views use Sure’s privacy masking and support keyboard navigation.
+
+History is recalculated from the available records within a bounded window. Missing rates or balance proofs can leave an amount unavailable, and manual debts lack dated repayment history. The ten-account benchmarks used 62–74 fewer SQL calls, with higher median request times.
+
+The populated baseline upgrade preserved 1,898 existing rows. Commit `b9c6da6f2` updated `websocket-driver` to 0.9.2 for both inherited advisories. The patched revision passed 20,504 Rails tests and 13 browser checks with zero failures. The refreshed Ruby dependency audit found no vulnerabilities. See the [validation and security results](docs/improvement/PROGRESS.md#task-12--final-submission-validation) and the [Zakat methodology](docs/zakat/README.md).
+
 ## Backstory
 
 The [Maybe Finance](https://github.com/maybe-finance/maybe) (archived/abandoned repo) team spent most of 2021–2022 building a full-featured personal finance and wealth management app. It even included an “Ask an Advisor” feature that connected users with a real CFP/CFA — all included with your subscription.
@@ -129,12 +141,14 @@ an [AGPLv3 license](https://github.com/we-promise/sure/blob/main/LICENSE).
 
 ### Modified version notice (FTS Hackathon fork)
 
-This branch (`awshammad04/sure`, `feature/zakat`) is a **modified version**
-of Sure, itself a community fork of the Maybe Finance app. It is not
-affiliated with or endorsed by Maybe Finance, Inc. or the Sure maintainers.
+This independent submission (`awshammad04/sure-zakat-improved`) is a
+**modified version** of Sure, itself a community fork of the Maybe Finance
+app. It is based on the team's `feature/zakat` branch in `awshammad04/sure`.
+It is not affiliated with or endorsed by Maybe Finance, Inc. or the Sure
+maintainers.
 
-Changes made in December 2026 for the FTS Sidequest Hackathon: a "Zakat on
-recorded cash" report in Reports (method `PS-CASH-V2`) that works in JOD
+The team's December 2026 hackathon baseline added a "Zakat on recorded
+cash" report in Reports (method `PS-CASH-V2`) that works in JOD
 across currencies with dated Palestine Monetary Authority quotes, per-account
 ownership shares, debts due from Sure's records, a dated gold-based Nisab and
 a Hijri Hawl; a per-account balance revision that proves stored balances

@@ -4,6 +4,9 @@ The independent workspace starts at `hackathon-baseline` (`b7c51fd7dd6c22d14e233
 
 **Completion** — Tasks 01–11 and all three improvement stages are verified and closed as of 14 December 2026. The final implementation for those tasks is `b5cd6b078e682f2fe259ab0a9323bd1eb7be118e`. See the [Product and UX closeout](#product-and-ux-stage) and [currency architecture handoff](CURRENCY_ARCHITECTURE_HANDOFF.md). The [judges' currency architecture stage](#judges-currency-architecture-stage) is closed.
 
+The [Task 12 validation](#task-12--final-submission-validation) reviews the
+final implementation and the cumulative change since `hackathon-baseline`.
+
 ## Task 01 · Verify historical balances before deciding Hawl or past-year amounts
 
 **Status** — verified and closed on 12 December 2026.
@@ -597,3 +600,186 @@ The same-currency fixture preserved query scaling. Requests for a preferred-curr
 J01 shares verified, dated FX evidence with Sure. J02 persists the assessment currency, preserves the units of existing inputs and obligations, and explains the JOD fallback when the family primary currency is unsupported. The publication target is the independent repository, `awshammad04/sure-zakat-improved`.
 
 The closeout used focused currency tests and lint. Comprehensive regression validation is reserved for Task 12.
+
+## Task 12 · Final submission validation
+
+The 15 December 2026 validation pins the application to
+`d134ed37dc60d62787e2de1bcba5089e3aa12e34` and the comparison to
+`hackathon-baseline` (`b7c51fd7dd6c22d14e23396255c4c797e0a4eddc`).
+The cumulative implementation covers Tasks 01–11 and J01–J02 across 25
+commits and 101 changed files. Task 12 changes documentation in the tracked
+checkout. Validation fixtures and raw logs are local under `tmp/task12/`.
+
+### Environment and full Rails suite
+
+The existing Linux audit containers supplied Ruby 3.4.13, PostgreSQL 18,
+loopback Redis and Selenium Chromium. Each suite used a fresh disposable
+database. The phases ran sequentially. The full Rails suite used six workers.
+The first export introduced CRLF in unchanged provider snapshots, so that run
+was stopped. Both replacements used `git -c core.autocrlf=false archive`.
+Every archived file matched its Git blob and its executable flag.
+
+`bin/rails test --seed 49029 --verbose` completed in 540.48 seconds with
+**20,504 tests, 130,342 assertions, zero failures, zero errors and nine skips**.
+The skips were in usage Redis, auto-sync, I18n and the general API tests.
+
+### Focused financial and shared FX checks
+
+The focused Rails run passed **540 tests and 8,974 assertions** in 129.79
+seconds, with zero failures, errors or skips. It covered the report, Past
+Years, demo data, native FX lookups and imports, the FX provider adapters
+and mixed-currency reporting. The targeted cases exercised half-up rounding
+in USD, JOD and JPY, rejection of fractional yen payments, protection of saved
+denominations, dated equivalents, missing gold FX, and the precedence of a
+verified zero over a saved estimate. PostgreSQL concurrency tests covered
+financial snapshot consistency and a concurrent Hawl correction.
+
+The original observation tests verified reuse in both consumer orders and
+preservation of Sure's standard reporting projection. A separate PostgreSQL
+race held the native and Zakat consumers after both saw the same empty cache.
+Their two inserts converged on one row with the newer observed date and its
+rate. The probe used the production observation store and two connections.
+
+### Browser and accessibility checks
+
+The Zakat, transaction FX, and mixed-currency goal browser suites passed
+**15 tests and 239 assertions** in 86.98 seconds, with zero failures, errors
+or skips. The Zakat flows covered keyboard access to the result action, rate
+disclosure and historical year picker, chart arrow-key readouts, usable
+masked inputs, privacy persistence, and return to the saved report. The
+1400 px desktop and 375 px phone cases checked for horizontal overflow.
+The date-save test exercised an intervening GET and a later Turbo refresh
+morph. Screenshots of the result at both widths are in the local evidence.
+
+### Cumulative populated upgrade
+
+All four migrations applied in order to a database loaded and populated
+from `hackathon-baseline`. Counts and SHA-256 hashes of the original data
+matched for **1,898 rows across 171 tables**, including 24 populated tables.
+All **four sequence states** matched. The comparison accounted for the four
+new migration ledger entries, new columns and the JOD target added to
+legacy overrides. On PostgreSQL 18.7, the migrated schema matched a fresh
+load of the candidate schema. The rolled-back schema matched a fresh load
+of the baseline. Rollback and reapplication reproduced their snapshots.
+
+The upgraded application retained the V1 debt in USD, tagged the saved
+payments, estimates and entered metal price with JOD, and preserved the
+native FX projection. It read the legacy correction with both paid years
+and moved the edited year's payment and estimate together. The migration
+refused rollback after a test assessment held USD as its calculation
+currency.
+
+### Static checks
+
+RuboCop inspected **3,819 files** with zero offenses. ERB Lint checked
+**906 templates** with zero errors. Biome lint passed on **169 files**, and
+both changed Stimulus controllers passed its format check.
+
+Brakeman reported **zero errors and zero security warnings**, with eight
+ignored warnings and one obsolete ignore entry. The importmap dependency
+audit reported zero vulnerable packages.
+
+The refreshed Ruby dependency audit exited 1. It found two high-severity
+memory-exhaustion advisories in `websocket-driver` **0.9.1**, using
+Ruby Advisory DB revision `d11a2222ee4190dd621fae93ebf79dbf1cacd049`.
+The lockfile is byte-identical to the baseline. The installed Action Cable
+adapter leaves the legacy drafts option disabled, which is a precondition
+for CVE-2026-144293. CVE-2026-144294 concerns handling after a server starts
+closing a connection. Both advisories list **0.9.2** as the patched version.
+At `d134ed37d`, the failed Ruby audit blocked release sign-off.
+[CVE-2026-144293](https://github.com/advisories/GHSA-q3c8-h5pg-2836) ·
+[CVE-2026-144294](https://github.com/advisories/GHSA-xr87-hm5c-qpwp)
+
+### Baseline performance comparison
+
+Both revisions returned five completed obligations across 1,801 days. The
+one-account fixture returned 200.000 JOD per year and the ten-account cash
+fixture returned 2,000.000 JOD. The mixed fixture used five JOD and five USD
+accounts, a dated USD debt and a USD family preference, and returned
+1,997.500 JOD per year. The candidate retained JOD as the calculation
+currency in the mixed fixture and had cached rates for a USD equivalent.
+
+The run order was baseline, candidate, candidate, baseline. Each run warmed
+each path twice and measured seven requests per path on disposable databases.
+All four runs passed 162 assertions each. The table reports medians from
+14 requests per revision, fixture and path. SQL counts exclude cached
+statements, schema reads and transaction control. Times are in milliseconds,
+and snapshot time runs from PostgreSQL's Repeatable Read begin through commit.
+
+| Fixture | Path | SQL calls | Request time | Snapshot time | SQL time |
+|---|---|---:|---:|---:|---:|
+| 1 cash account | Report | 66 → 54 | 230.81 → 262.63 | 64.79 → 94.54 | 28.07 → 25.31 |
+| 1 cash account | Past Years | 49 → 55 | 218.11 → 264.51 | 69.89 → 100.82 | 22.68 → 23.76 |
+| 10 cash accounts | Report | 121 → 55 | 392.77 → 431.84 | 248.08 → 293.50 | 49.37 → 26.47 |
+| 10 cash accounts | Past Years | 122 → 56 | 378.48 → 446.09 | 239.59 → 307.83 | 47.16 → 25.64 |
+| 10 mixed-currency accounts | Report | 139 → 65 | 445.10 → 553.59 | 252.13 → 367.96 | 54.78 → 30.87 |
+| 10 mixed-currency accounts | Past Years | 130 → 68 | 410.09 → 518.23 | 243.06 → 352.38 | 48.71 → 30.89 |
+
+Ten-account requests saved 62–74 SQL calls depending on the path and fixture.
+Every median request took longer, and the request ranges overlapped in all six
+cases. The historical snapshot includes anniversary, payment and estimate
+reads that were outside the baseline snapshot. The mixed fixture includes
+the preferred-currency read. These measurements use cached FX and cover
+neither network fetch latency nor a live production workload.
+
+### Submission readiness and remaining limits
+
+The pinned implementation passed functional review. The inherited Ruby
+dependency findings at that revision were resolved in the
+[security follow-up](#websocket-dependency-security-follow-up).
+
+Historical values are live assessments within a 1,830-day lookback. A gap
+can leave the amount unavailable, a better quote can revise an estimate,
+and retry depends on a later visit after cooldown. Manual debt removal can
+change earlier deductions because manual debt has no dated settlement
+history. Payments and estimates use one saved currency per assessment.
+Privacy preserves Sure's visual masking behavior. The accessibility
+evidence covers keyboard navigation, responsive layouts and the chart
+readouts in Chromium.
+
+The currency migration removes its temporary defaults after backfilling.
+Coordinate it with the application upgrade so writers populate the new
+required currency fields. After a non-JOD amount is recorded, the legacy
+schema cannot safely represent its unit.
+
+### WebSocket dependency security follow-up
+
+Commit `b9c6da6f27d27d6e0f8b5d227c9d76552e341f24` on 15 December 2026
+updates `websocket-driver` from 0.9.1 to **0.9.2**. Bundler's conservative
+patch resolution changed one lockfile line. The installed Action Cable
+version remains 8.1.4.1, and every other locked gem retained its version.
+
+The install compiled the patched native extension under Ruby 3.4.13. The
+Linux audit container needed a writable bundle because its shared gem
+cache is read-only. The frozen bundle loaded `websocket-driver` 0.9.2,
+and the archive used for regression testing matched every Git blob at the
+patch commit.
+
+`bundle exec bundler-audit check --update` exited 0 and reported
+**no vulnerabilities found** against Ruby Advisory DB revision
+`d11a2222ee4190dd621fae93ebf79dbf1cacd049`. The normal WebSocket transport
+probe passed **one test with nine assertions**, covering negotiation,
+two-way messages, ping/pong and a completed close handshake.
+
+The Chromium Action Cable probe confirmed an active family subscription and
+received a Turbo update through that WebSocket. It passed **one test with
+two assertions**. Eight Zakat and four Trade Republic QR browser tests
+passed with **234 assertions**. The focused Rails run covered the direct
+Trade Republic client, session and controller paths, Turbo broadcasts,
+Zakat currency and history, and shared FX. It passed **744 tests and
+9,760 assertions**. All three runs finished with zero failures, errors or
+skips.
+
+The first full Rails run used a bundle linked to the shared cache. It
+completed 20,504 tests and 130,340 assertions with three AI error-mapping
+failures, zero errors and nine skips. The application identifies RubyLLM
+errors by their backtrace path, which resolves differently through a
+symlink. The same three tests reproduced the failures with linked gems
+and passed with physical copies of the identical gem versions. The full
+rerun used the physical bundle and a fresh PostgreSQL database.
+
+The full rerun on `b9c6da6f2` used six workers and seed 49029. It passed
+**20,504 tests and 130,343 assertions** in 517.72 seconds, with zero failures,
+zero errors and the same nine skips as Task 12. The Ruby audit and regression
+results close the two inherited findings. The security patch contains the
+one lockfile change. Raw logs are under `tmp/task12-websocket/evidence/`.
