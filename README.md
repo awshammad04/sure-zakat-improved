@@ -41,6 +41,10 @@ History is recalculated from the available records within a bounded window. Miss
 
 The populated baseline upgrade preserved 1,898 existing rows. Commit `b9c6da6f2` updated `websocket-driver` to 0.9.2 for both inherited advisories. The patched revision passed 20,504 Rails tests and 13 browser checks with zero failures. The refreshed Ruby dependency audit found no vulnerabilities. See the [validation and security results](docs/improvement/PROGRESS.md#task-12--final-submission-validation) and the [Zakat methodology](docs/zakat/README.md).
 
+For a detailed breakdown of all individual improvements, architectural decisions, implementation trade-offs, and verification results, see the [Individual Improvement Log](docs/improvement/PROGRESS.md).
+
+[View all changes since the original hackathon submission](https://github.com/awshammad04/sure-zakat-improved/compare/hackathon-baseline...main).
+
 ## Backstory
 
 The [Maybe Finance](https://github.com/maybe-finance/maybe) (archived/abandoned repo) team spent most of 2021–2022 building a full-featured personal finance and wealth management app. It even included an “Ask an Advisor” feature that connected users with a real CFP/CFA — all included with your subscription.
